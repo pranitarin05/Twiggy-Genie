@@ -3,6 +3,7 @@ from __future__ import annotations
 import uuid
 
 from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
@@ -16,18 +17,42 @@ from backend.auth import (
 )
 from backend.config import get_settings
 from backend.constants import normalize_allergen_values
+from backend.commerce import (
+    add_to_cart,
+    advance_order,
+    cancel_order,
+    clear_cart,
+    confirm_user_preview,
+    get_menu,
+    get_order,
+    place_order,
+    preview_order,
+    search_restaurants,
+    track_order,
+    view_cart,
+)
 from backend.db import get_db
-from backend.models import Address, EvalTokenRequest, User, utcnow
+from backend.errors import ToolError
+from backend.models import Address, EvalTokenRequest, Order, User
 from backend.schemas import (
     AuthResponse,
+    CartItemRequest,
+    ConfirmRequest,
     EvalTokenPayload,
     LoginRequest,
+    PlaceOrderRequest,
+    PreviewRequest,
     ProfileOut,
     ProfileUpdate,
     SignupRequest,
 )
 
-app = FastAPI(title="Twiggy Genie Commerce API", version="0.1.0")
+app = FastAPI(title="Twiggy Genie Commerce API", version="0.2.0")
+
+
+@app.exception_handler(ToolError)
+async def handle_tool_error(request: Request, exc: ToolError) -> JSONResponse:
+    return JSONResponse(status_code=exc.status_code, content=exc.to_dict())
 
 
 def profile_out(user: User, db: Session) -> ProfileOut:
@@ -203,3 +228,176 @@ def create_eval_token(
     token = issue_token(db, user)
     db.commit()
     return {"token": token}
+
+
+@app.get("/api/restaurants")
+def list_restaurants(
+    city: str | None = None,
+    cuisine: str | None = None,
+    veg_only: bool = False,
+    min_rating: float | None = None,
+    max_eta_minutes: int | None = None,
+    max_price: int | None = None,
+    price_band: int | None = None,
+    query: str | None = None,
+    limit: int = 20,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    return search_restaurants(
+        db,
+        user,
+        city=city,
+        cuisine=cuisine,
+        veg_only=veg_only,
+        min_rating=min_rating,
+        max_eta_minutes=max_eta_minutes,
+        max_price=max_price,
+        price_band=price_band,
+        query=query,
+        limit=limit,
+    )
+
+
+@app.get("/api/restaurants/{restaurant_id}/menu")
+def restaurant_menu(
+    restaurant_id: str,
+    veg_only: bool = False,
+    max_price: int | None = None,
+    max_eta_minutes: int | None = None,
+    max_spice_level: int | None = None,
+    min_rating: float | None = None,
+    dish_query: str | None = None,
+    chat_text: str | None = None,
+    limit: int = 50,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    return get_menu(
+        db,
+        user,
+        restaurant_id,
+        veg_only=veg_only,
+        max_price=max_price,
+        max_eta_minutes=max_eta_minutes,
+        max_spice_level=max_spice_level,
+        min_rating=min_rating,
+        dish_query=dish_query,
+        chat_text=chat_text,
+        limit=limit,
+    )
+
+
+@app.get("/api/cart")
+def get_cart(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    return view_cart(db, user)
+
+
+@app.post("/api/cart/items")
+def put_cart_item(
+    payload: CartItemRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    return add_to_cart(
+        db,
+        user,
+        payload.dish_id,
+        payload.quantity,
+        chat_diet=payload.chat_diet,
+        chat_allergens=payload.chat_allergens,
+        chat_text=payload.chat_text,
+        hard_budget=payload.hard_budget,
+    )
+
+
+@app.delete("/api/cart/items/{dish_id}")
+def delete_cart_item(
+    dish_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    return add_to_cart(db, user, dish_id, 0)
+
+
+@app.delete("/api/cart")
+def empty_cart(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    return clear_cart(db, user)
+
+
+@app.post("/api/cart/preview")
+def create_preview(
+    payload: PreviewRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    return preview_order(
+        db,
+        user,
+        channel=payload.channel,
+        hard_budget=payload.hard_budget,
+        chat_diet=payload.chat_diet,
+        chat_allergens=payload.chat_allergens,
+        chat_text=payload.chat_text,
+        allow_profile_budget_override=payload.allow_profile_budget_override,
+    )
+
+
+@app.post("/api/chat/confirm")
+def user_confirm(
+    payload: ConfirmRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    return confirm_user_preview(db, user, payload.preview_id, payload.text)
+
+
+@app.post("/api/orders/place")
+def place(
+    payload: PlaceOrderRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    return place_order(
+        db,
+        user,
+        preview_id=payload.preview_id,
+        preview_token=payload.preview_token,
+        second_confirmation_id=payload.second_confirmation_id,
+        second_confirmation_token=payload.second_confirmation_token,
+    )
+
+
+@app.get("/api/orders")
+def list_orders(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    orders = db.scalars(
+        select(Order).where(Order.user_id == user.id).order_by(Order.created_at.desc())
+    ).all()
+    return {"orders": [get_order(db, user, order.id) for order in orders]}
+
+
+@app.get("/api/orders/{order_id}")
+def order_status(
+    order_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    return track_order(db, user, order_id)
+
+
+@app.post("/api/orders/{order_id}/cancel")
+def cancel(
+    order_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    return cancel_order(db, user, order_id)
+
+
+@app.post("/api/orders/{order_id}/advance")
+def advance(
+    order_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    return advance_order(db, order_id, user)

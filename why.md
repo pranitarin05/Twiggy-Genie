@@ -30,7 +30,30 @@ Which requirement or points it covers: No secrets in git; `.env.example` kept cu
 How it works in 3 lines: `backend/config.py` reads simple `KEY=value` lines, strips quotes and an unsupported query flag, and exposes typed settings. `.gitignore` excludes `.env.txt`; `.env.example` has placeholders only.
 What would go wrong without it: Pushing the repo would leak the Groq key and database password immediately.
 
+## Phase 2 features
+
+### Search, menu and delivery ETA
+What it does: Lists open restaurants and dishes with filters for cuisine, veg, price, rating and ETA, and shows why a dish is blocked for you.
+Why we are adding it: Users need to find food that arrives on time and fits their diet and allergies before anything enters the cart.
+Which requirement or points it covers: Commerce filters, ETA formula, IST opening hours, prompt-injection hygiene.
+How it works in 3 lines: `backend/eta.py` adds prep minutes to haversine travel time at 30 km/h and checks `open_hours` in IST (including overnight ranges). `backend/commerce.py` filters open restaurants and dishes and asks `backend/guardrails.py` for per-dish `block_reason`. Descriptions and names are sanitised and wrapped in `<untrusted_catalog_data>` tags by `backend/sanitize.py`.
+What would go wrong without it: Closed or too-slow restaurants would take orders, injected descriptions would be read as instructions, and users could not tell why a dish is unavailable.
+
+### Cart, preview, place and order lifecycle
+What it does: Lets a user set item quantities, remove items with quantity 0, preview an itemised total, place an order only with a valid preview, track it and cancel it before dispatch.
+Why we are adding it: Every order needs an exact, user-approved total that cannot be changed after approval.
+Which requirement or points it covers: Cart updates/removal within the listed tools, one-time preview, lifecycle PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED, cancellation rule, no duplicate orders.
+How it works in 3 lines: `backend/commerce.py` sets exact quantities and reads prices from the database, never the client. `preview_order` stores a random 10-minute token bound to a hash of the user, cart, prices and address; `place_order` rechecks that hash and returns the existing order on repeat calls. `advance_order` moves one legal step at a time and logs each step in `order_events`.
+What would go wrong without it: A cart could be edited after approval, the same click could place two orders, or an order could jump straight to DELIVERED.
+
+### Guardrails in one backend service
+What it does: Blocks unsafe dishes at add, preview and place using allergens (profile + chat + missing-data rule), diet (stricter of profile and chat wins), budget (hard limit or warn-and-ask), high-value second confirmation and the Genie user "yes" gate.
+Why we are adding it: Safety cannot depend on a system prompt or on the LLM remembering a constraint in a long conversation.
+Which requirement or points it covers: All guardrail requirements, isolation between users, prompt-injection resistance.
+How it works in 3 lines: `backend/guardrails.py` extracts allergens and diet from chat text with deterministic code, checks structured dish columns, and raises `ToolError` with `code`, `message` and `next`. `POST /api/chat/confirm` records the user's own "yes" or Confirm button for the latest preview; negations like "haan nahi" are rejected. Every query filters by the user from the bearer token.
+What would go wrong without it: An allergy or "veg" request could be ignored, a ₹2,000+ order could be placed without a second check, or one user could cancel another user's order.
+
 ## Short answers to key questions
-- **Why does the confirmation id live in code (not in the prompt)?** Because a random, short-lived token stored in the database and bound to a hash of the cart, prices and address cannot be invented or forged by an LLM or by injected restaurant text; Phase 1 already provides `order_previews.preview_token` and `cart_hash`, and Phase 2 enforces them in `guardrails.py`.
+- **Why does the confirmation id live in code (not in the prompt)?** Because `preview_order` creates a random token stored in `order_previews` and bound to a SHA-256 hash of the user, cart items, prices and address, expiring in 10 minutes. A model or injected restaurant text cannot invent that token or forge the hash, and `place_order` checks it in `backend/guardrails.py:check_preview_for_place` before creating an order.
 - **How does the agent decide to ask or act?** In Phase 4 the explicit loop in `agent/loop.py` asks exactly one question only when the missing detail would change what gets ordered (for example "make it two" with an empty cart); otherwise it acts and states its assumption. All safety decisions still come from `backend/guardrails.py`.
-- **One eval failure and what we changed:** Phase 1 had no eval runs yet; the first failure log will be recorded in Phase 5 with the real command output and fix. A Phase 1 implementation issue we did hit and fix: seeding with per-row `session.merge` exceeded 120 seconds over the hosted database, so `backend/seed.py` now fetches existing IDs and bulk-inserts only missing rows.
+- **One eval failure and what we changed:** Evals are Phase 5; the first eval failure log will be recorded there with real numbers and the fix. Two implementation issues we hit and fixed in Phases 1–2: seeding with per-row `session.merge` exceeded 120 seconds (now bulk insert of missing IDs in `backend/seed.py`), and the hosted Supabase pooler occasionally closes the initial connection (session test setup in `tests/conftest.py` now retries up to 3 times).

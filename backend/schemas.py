@@ -55,3 +55,33 @@ class EvalTokenPayload(BaseModel):
 class AuthResponse(BaseModel):
     token: str
     user: ProfileOut
+
+
+class CartItemRequest(BaseModel):
+    dish_id: str
+    quantity: int = Field(default=1, ge=0, le=50)
+    chat_diet: DietValue | None = None
+    chat_allergens: list[str] = Field(default_factory=list)
+    chat_text: str | None = None
+    hard_budget: int | None = Field(default=None, ge=1, le=100000)
+
+
+class PreviewRequest(BaseModel):
+    channel: Literal["mcp", "genie"] = "mcp"
+    hard_budget: int | None = Field(default=None, ge=1, le=100000)
+    chat_diet: DietValue | None = None
+    chat_allergens: list[str] = Field(default_factory=list)
+    chat_text: str | None = None
+    allow_profile_budget_override: bool = False
+
+
+class PlaceOrderRequest(BaseModel):
+    preview_id: str | None = None
+    preview_token: str | None = None
+    second_confirmation_id: str | None = None
+    second_confirmation_token: str | None = None
+
+
+class ConfirmRequest(BaseModel):
+    preview_id: str
+    text: str | None = None

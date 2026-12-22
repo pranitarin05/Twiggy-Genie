@@ -118,7 +118,7 @@ Step by step:
 4. Every protected request resolves the token to exactly one `User`; there is no user id argument in any request.
 5. Missing or invalid tokens return structured `401` errors with `code`, `message` and `next`.
 
-## Search (Planned — Phase 2)
+## Search (Phase 2)
 
 ```mermaid
 flowchart LR
@@ -130,12 +130,12 @@ flowchart LR
 ```
 
 Step by step:
-1. REST and MCP both call `backend/commerce.py`; closed restaurants are excluded using IST wall-clock time and `open_hours`.
-2. `backend/eta.py` computes travel time with haversine distance at 30 km/h and adds `prep_minutes`.
-3. `description` and dish `name` are treated as untrusted data, sanitised and delimited, never as instructions.
-4. Files to be added: `backend/commerce.py`, `backend/eta.py`, `backend/mcp_server.py`.
+1. `backend/main.py` (`GET /api/restaurants`, `GET /api/restaurants/{id}/menu`) calls `backend/commerce.py:search_restaurants,get_menu`; Phase 3 MCP will call the same functions. Closed restaurants (`is_open: false` or outside `open_hours` in IST) are excluded.
+2. `backend/eta.py` computes travel time with haversine distance at 30 km/h and adds `prep_minutes`; `is_open_in_ist` handles overnight ranges like `18:00-02:00`.
+3. `backend/sanitize.py` cleans `description` and dish names and wraps them in `<untrusted_catalog_data>...</untrusted_catalog_data>`; `get_menu` also reports `allowed_for_user` and `block_reason` from `backend/guardrails.py`.
+4. Files: `backend/commerce.py`, `backend/eta.py`, `backend/sanitize.py`, `backend/guardrails.py`, `backend/main.py`.
 
-## Cart to preview to place (Planned — Phase 2)
+## Cart to preview to place (Phase 2)
 
 ```mermaid
 sequenceDiagram
@@ -156,13 +156,14 @@ sequenceDiagram
 ```
 
 Step by step:
-1. `guardrails.py` is the only place where safety rules live; both REST and MCP call it.
-2. `preview_order` generates a random token bound to the user id, a SHA-256 hash of cart items/prices/address, and a 10-minute expiry.
-3. For carts over ₹2,000 the server requires a separate second confirmation before `place_order` succeeds.
-4. Genie may call `place_order` only after the user's own "yes"/Confirm button following the latest preview; a model claim is never accepted.
-5. Repeating `place_order` with an already-used preview returns the existing order id instead of creating a duplicate.
+1. `backend/guardrails.py` is the only place where safety rules live; `backend/main.py` calls it through `backend/commerce.py`, and Phase 3 MCP will call the same service.
+2. `add_to_cart` sets the exact quantity (0 removes the dish) and rejects allergen/diet/budget/open-restaurant violations; `view_cart` always reads current prices from `dishes`.
+3. `preview_order` generates a random token bound to the user id, a SHA-256 hash of sorted cart items/prices/address, any hard budget and chat constraints, and a 10-minute expiry.
+4. For carts over ₹2,000 the preview also returns a distinct `second_confirmation_id`, and `place_order` fails with `HIGH_VALUE_CONFIRMATION_REQUIRED` without it.
+5. Genie previews use `channel="genie"`: `POST /api/chat/confirm` records the user's own "yes"/Confirm button for the latest preview; a model claim is never accepted. Repeating `place_order` with a used preview returns the existing order id instead of creating a duplicate.
+6. Files: `backend/commerce.py`, `backend/guardrails.py`, `backend/main.py`, `backend/models.py`.
 
-## Order lifecycle (Planned — Phase 2)
+## Order lifecycle (Phase 2)
 
 ```mermaid
 stateDiagram-v2
@@ -179,10 +180,11 @@ stateDiagram-v2
 ```
 
 Step by step:
-1. A simulator advances one legal step at a time and logs each step in `order_events`.
-2. Illegal transitions (for example `DELIVERED -> PREPARING`) are rejected with a structured error.
-3. Cancellation is allowed in `PLACED`, `ACCEPTED` and `PREPARING`, and is rejected once the order is `OUT_FOR_DELIVERY`, `DELIVERED` or `CANCELLED`.
-4. `track_order` and `cancel_order` always filter by `user_id` from the bearer token.
+1. `POST /api/orders/{id}/advance` calls `backend/commerce.py:advance_order` to advance one legal step and log it in `order_events`.
+2. Illegal transitions (for example `DELIVERED -> PREPARING`) are rejected with `ILLEGAL_TRANSITION`.
+3. `POST /api/orders/{id}/cancel` calls `cancel_order`: allowed in `PLACED`, `ACCEPTED` and `PREPARING`, rejected with `CANCEL_NOT_ALLOWED` once `OUT_FOR_DELIVERY`, `DELIVERED` or `CANCELLED`.
+4. `GET /api/orders/{id}` (`track_order`) and `cancel_order` always filter by `user_id` from the bearer token.
+5. Files: `backend/commerce.py`, `backend/main.py`, `backend/models.py`.
 
 ## Agent loop (Planned — Phase 4)
 
@@ -204,7 +206,7 @@ Step by step:
 3. Ambiguity that would change what gets ordered triggers exactly one clarifying question; otherwise the agent acts and states its assumption.
 4. Streaming UI shows tool calls and a live cart panel.
 
-## Guardrail checkpoints (Planned — Phase 2)
+## Guardrail checkpoints (Phase 2)
 
 ```mermaid
 flowchart LR
@@ -219,6 +221,7 @@ flowchart LR
 ```
 
 Step by step:
-1. Every checkpoint is a pure function in `backend/guardrails.py` with its own pytest; no rule lives only in a prompt.
-2. Injections in restaurant descriptions cannot skip any checkpoint because checkpoints read structured database fields only.
-3. Any failure returns `{code, message, next}` so the client knows what to do.
+1. Every checkpoint is a function in `backend/guardrails.py` with its own pytest (`tests/test_guardrails_*.py`); no rule lives only in a prompt.
+2. `ToolError` in `backend/errors.py` is turned into `{code, message, next}` by FastAPI's exception handler and by the Phase 3 MCP wrapper.
+3. Injections in restaurant descriptions cannot skip any checkpoint because checkpoints read structured database fields only; see `tests/test_injection_and_isolation.py` for all 8 injected descriptions.
+4. Files: `backend/guardrails.py`, `backend/commerce.py`, `backend/errors.py`, `backend/sanitize.py`.

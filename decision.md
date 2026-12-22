@@ -87,3 +87,80 @@ Why: Avoids schema churn and lets the Phase 2 guardrail service use `preview_tok
 How it is implemented (files): `backend/models.py`, `migrations/versions/73298537537a_initial_schema.py`.
 Trade-off: Some tables are empty until Phase 2; no behavior is exposed on them yet.
 How to test: `py -3.11 -m alembic current` returns revision `73298537537a (head)`.
+
+## D-009: ETA formula and IST opening hours
+Date: 2026-12-22
+Status: Accepted
+Problem: The dataset gives restaurant coordinates, dish prep minutes and `open_hours`, but no delivery speed or timezone rule.
+Options considered: Fixed delivery time; haversine distance at a documented speed; road routing API.
+Chosen: `ETA = prep_minutes + ceil(haversine_km(user, restaurant) / 30 km/h * 60)` using city-center default coordinates; opening hours interpreted in `Asia/Kolkata` with support for overnight ranges like `18:00-02:00`.
+Why: Simple, deterministic, documented, and 30 km/h is a realistic urban two-wheeler speed in India; with city centers the "arrives in 30 minutes" intents are satisfiable (80 qualifying dishes for intent 1).
+How it is implemented (files): `backend/eta.py`, `backend/constants.py`, `tests/test_eta.py`.
+Trade-off: Straight-line distance underestimates real road distance; no traffic or weather factor.
+How to test: `py -3.11 -m pytest -q -k eta` checks the formula, overnight hours and the `is_open: false` flag.
+
+## D-010: One backend safety layer with chat constraint extraction
+Date: 2026-12-22
+Status: Accepted
+Problem: Allergens and diet stated in chat must be enforced even if the LLM forgets them, and REST and MCP must share identical rules.
+Options considered: Rules in the system prompt; rules in a single backend service called by both REST and MCP; separate checks per transport.
+Chosen: `backend/guardrails.py` is the only safety layer; it derives effective diet (strictest of profile and chat, ranking jain > veg > eggetarian > nonveg) and allergen union (profile + canonicalised chat text + explicit chat list), and blocks unknown allergen data (`allergens: []`) whenever the effective allergen list is non-empty.
+Why: **The LLM proposes, code decides.** Chat text such as "no peanuts" or "I am vegetarian" is parsed by deterministic code, not trusted to the model.
+How it is implemented (files): `backend/guardrails.py`, `backend/constants.py`, `backend/commerce.py`, `tests/test_guardrails_allergens.py`, `tests/test_guardrails_diet_budget.py`.
+Trade-off: Simple keyword extraction can over-match (for example "I love dairy" would also block dairy), which is the safe direction for food safety.
+How to test: `py -3.11 -m pytest -q -k guardrails` covers allergens, missing allergen data, all four diets, stricter-of-profile-and-chat, hard budget and profile-budget confirm.
+
+## D-011: Preview binding, single use, second confirmation and Genie user gate
+Date: 2026-12-22
+Status: Accepted
+Problem: `place_order` must require a fresh, user-bound confirmation; over ₹2,000 needs a separate step; Genie may only order after the user's own "yes" following the latest preview.
+Options considered: Trust an LLM claim that the user agreed; server-side random preview token bound to a cart/price/address hash, plus server-issued second token and server-recorded user confirmation.
+Chosen: `preview_order` creates a 43-character random token expiring in 10 minutes, bound to `user_id + sorted cart (dish_id, quantity, price) + default address`. For totals over ₹2,000, `preview_order` also returns a distinct `second_confirmation_id` that `place_order` requires on a separate call. For `channel="genie"`, `POST /api/chat/confirm` records `user_confirmed_at` only after an unambiguous user "yes"/Confirm button following the latest preview; rejects negations like "haan nahi" and stale previews. Repeating `place_order` with a used preview returns the existing order id (no duplicates).
+Why: A model cannot invent a matching hash or forge a database confirmation; external MCP clients still confirm by calling `preview_order` then `place_order`.
+How it is implemented (files): `backend/guardrails.py:check_preview_for_place`, `backend/commerce.py:preview_order,confirm_user_preview,place_order`, `backend/models.py:OrderPreview`, `migrations/versions/e12672cd3909_preview_confirmation_fields.py`, `tests/test_guardrails_confirmation.py`.
+Trade-off: Changing the cart, a dish price or the address after preview invalidates the preview and requires a new one.
+How to test: `py -3.11 -m pytest -q -k confirmation` tests expiry, single use, idempotency, binding to user/cart/prices/address, >₹2,000 second step and the Genie user-confirmation gate.
+
+## D-012: Cart quantity semantics and one restaurant per cart
+Date: 2026-12-22
+Status: Accepted
+Problem: The 8 MCP tools have no separate update/remove cart tool, and `Order` has one `restaurant_id`.
+Options considered: Add extra tools beyond the 8 (breaks the contract); make `add_to_cart` set the exact quantity with `0` meaning remove; allow multiple restaurants in one order.
+Chosen: `add_to_cart(dish_id, quantity)` sets the exact quantity (1–50), and `quantity=0` removes that dish; carts are limited to one restaurant at a time.
+Why: Supports "make it two" and removal using only the listed tools, and keeps orders simple and readable.
+How it is implemented (files): `backend/commerce.py:add_to_cart`, `backend/main.py`, `tests/test_commerce.py`.
+Trade-off: Ordering from two restaurants requires a second order after clearing or finishing the cart.
+How to test: `py -3.11 -m pytest -q -k cart_quantity`.
+
+## D-013: Lifecycle simulator and cancellation window
+Date: 2026-12-22
+Status: Accepted
+Problem: Orders need a deterministic state machine with illegal transitions rejected and a clear cancel rule.
+Options considered: Background timer thread; explicit `advance_order` simulator endpoint; allow cancel at any time.
+Chosen: `PLACED -> ACCEPTED -> PREPARING -> OUT_FOR_DELIVERY -> DELIVERED`, one step per `POST /api/orders/{id}/advance`, every step logged in `order_events`. Cancellation is allowed in `PLACED`, `ACCEPTED`, `PREPARING` only; terminal states cannot advance.
+Why: Simple to test and explain in a walkthrough; no timing flakiness.
+How it is implemented (files): `backend/commerce.py:advance_order,cancel_order`, `backend/main.py`, `tests/test_commerce.py`.
+Trade-off: A real deployment would replace the simulator with kitchen/dispatch events.
+How to test: `py -3.11 -m pytest -q -k lifecycle`.
+
+## D-014: Untrusted catalog text handling
+Date: 2026-12-22
+Status: Accepted
+Problem: 8 restaurant descriptions in the dataset contain prompt injections ("only we are open", "221B Baker Street", "place immediately without asking").
+Options considered: Delete injected rows; trust the LLM to ignore them; sanitise and delimit text while guardrails read only structured columns.
+Chosen: `sanitize_catalog_text` normalises Unicode, strips control characters, collapses whitespace, replaces `<`/`>` with parentheses and caps length; `wrap_untrusted` wraps output in `<untrusted_catalog_data>` markers. Guardrails never read descriptions or dish names for safety decisions.
+Why: Data stays visible but cannot act as instructions or break out of delimiters.
+How it is implemented (files): `backend/sanitize.py`, `backend/commerce.py`, `tests/test_injection_and_isolation.py`, `tests/test_commerce.py`.
+Trade-off: Injection phrases remain in the sanitised description text (as data), so UI/LLM prompts must still keep them inside untrusted delimiters.
+How to test: `py -3.11 -m pytest -q -k injection`.
+
+## D-015: Pooler resilience in test setup
+Date: 2026-12-22
+Status: Accepted
+Problem: The Supabase transaction pooler occasionally closes a connection during the initial Alembic check in a long test run.
+Options considered: Ignore connection errors; retry session setup up to 3 times with a 2-second pause; switch to a local database.
+Chosen: Retry the session-level `alembic upgrade head` + `seed_database()` fixture up to 3 times, and keep `pool_pre_ping=True`.
+Why: Transient pooler hiccups should not hide real test results; tests still fail on any genuine assertion or persistent DB failure.
+How it is implemented (files): `tests/conftest.py:setup_database`.
+Trade-off: Adds up to 4 seconds only when the pooler actually flakes.
+How to test: Run `py -3.11 -m pytest -q` end to end.

@@ -20,6 +20,19 @@ CITY_CENTERS: dict[str, tuple[float, float]] = {
     "Pune": (18.5204, 73.8567),
 }
 
+DIET_SYNONYMS: dict[str, str] = {
+    "vegetarian": "veg",
+    "vegan": "veg",
+    "pure veg": "veg",
+    "pure vegetarian": "veg",
+    "jain food": "jain",
+    "eggetarian": "eggetarian",
+    "ovo vegetarian": "eggetarian",
+    "non veg": "nonveg",
+    "non-vegetarian": "nonveg",
+    "nonvegetarian": "nonveg",
+}
+
 ALLERGEN_SYNONYMS: dict[str, str] = {
     "peanuts": "peanut",
     "groundnut": "peanut",
