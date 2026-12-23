@@ -226,3 +226,18 @@ class OrderEvent(Base):
     )
 
     order: Mapped[Order] = relationship(back_populates="events")
+
+
+class ChatEvent(Base):
+    __tablename__ = "chat_events"
+    __table_args__ = (UniqueConstraint("user_id", "session_id", "seq", name="uq_chat_session_seq"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    session_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    event: Mapped[str] = mapped_column(String(40), nullable=False)
+    data: Mapped[dict] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )

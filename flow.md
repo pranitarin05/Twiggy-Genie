@@ -1,6 +1,6 @@
 # Twiggy Genie flows
 
-Diagrams marked **Phase 1**, **Phase 2** or **Phase 3** are implemented. Diagrams marked **Planned** describe the exact design to be built in that phase and will be updated when the code lands.
+Diagrams marked **Phase 1**, **Phase 2**, **Phase 3** or **Phase 4** are implemented. Diagrams marked **Planned** describe the exact design to be built in that phase and will be updated when the code lands.
 
 ## System overview (Phase 1)
 
@@ -221,25 +221,36 @@ Step by step:
 4. `GET /api/orders/{id}` (`track_order`) and `cancel_order` always filter by `user_id` from the bearer token.
 5. Files: `backend/commerce.py`, `backend/main.py`, `backend/models.py`.
 
-## Agent loop (Planned — Phase 4)
+## Agent loop (Phase 4)
 
 ```mermaid
-flowchart TD
-  U[User message / Confirm button] --> S[Server records user confirmation if present]
-  S --> L[Explicit tool-calling loop\nagent/loop.py]
-  L --> LLM[Groq or Gemini\nagent/llm.py]
-  LLM -->|tool call| MCP[Same 8 MCP tools]
-  MCP --> L
-  L -->|step limit reached| Stop[Stop and summarise]
-  L -->|needs one fact| Ask[Ask exactly one question]
-  L -->|preview ready| Wait[Wait for user yes before place_order]
+sequenceDiagram
+  participant UI as Next.js chat\nweb/app/chat/page.tsx
+  participant API as /api/chat/stream\nbackend/chat_api.py
+  participant Loop as agent/loop.py
+  participant LLM as Groq / Gemini\nagent/llm.py
+  participant MCP as /mcp (8 tools)
+  participant DB as chat_events
+  UI->>API: POST message + session_id (Bearer)
+  API->>Loop: run_turn(user, token, message)
+  Loop->>DB: if message is "yes", confirm latest genie preview
+  Loop->>LLM: system prompt + tool schemas + user message
+  LLM-->>Loop: tool calls or CLARIFY: question
+  Loop->>MCP: one short-lived mcp.Client per tool call
+  MCP-->>Loop: structuredContent or isError {code,message,next}
+  Loop-->>API: yield SSE events (text_delta, tool_call, tool_result, cart_update, confirmation_needed, blocked_by_guardrail)
+  API->>DB: persist each event with id + seq
+  API-->>UI: id / event / data lines
+  UI->>API: GET /api/chat/stream?session_id with Last-Event-ID on reconnect
 ```
 
 Step by step:
-1. The LLM proposes tool calls; `guardrails.py` decides whether they are allowed.
-2. A step limit per turn prevents runaway loops; catalog text is delimited as untrusted data.
-3. Ambiguity that would change what gets ordered triggers exactly one clarifying question; otherwise the agent acts and states its assumption.
-4. Streaming UI shows tool calls and a live cart panel.
+1. Only the user's own "yes" (or the Confirm button calling `POST /api/chat/confirm`) writes `user_confirmed_at` in the DB; `place_order` then runs through `/mcp` and `guardrails.py`.
+2. The LLM proposes tool calls via `agent/llm.py` (Groq or Gemini by `LLM_PROVIDER`, retries on 429/5xx); `guardrails.py` decides whether they are allowed. A step limit (default 12) stops runaway turns with `STEP_LIMIT_REACHED`.
+3. Catalog text is compacted to allowed dishes and wrapped in `<untrusted_catalog_data>` before reaching the LLM; descriptions never enter the system prompt.
+4. Ambiguity that would change what gets ordered triggers exactly one `clarifying_question` event; otherwise the agent acts and states its assumption. `preview_order` always precedes `place_order`.
+5. `backend/chat_api.py` saves every SSE event in `chat_events` for `Last-Event-ID` replay; `web/app/chat/page.tsx` renders streaming text, the tool trace, blocked cards, the live cart panel and the Yes/Confirm card.
+6. Files: `agent/loop.py`, `agent/llm.py`, `backend/chat_api.py`, `backend/models.py:ChatEvent`, `web/app/chat/page.tsx`, `web/lib/sse.ts`.
 
 ## Guardrail checkpoints (Phase 2)
 

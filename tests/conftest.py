@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import threading
 import time
 import uuid
@@ -12,12 +13,16 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import delete
 
+TEST_PORT = 8767
+os.environ.setdefault("MCP_SERVER_URL", f"http://127.0.0.1:{TEST_PORT}/mcp")
+
 from backend.db import SessionLocal
 from backend.main import app
 from backend.models import (
     Address,
     AuthToken,
     CartItem,
+    ChatEvent,
     EvalTokenRequest,
     Order,
     OrderEvent,
@@ -26,9 +31,6 @@ from backend.models import (
     User,
 )
 from backend.seed import seed_database
-
-TEST_PORT = 8767
-
 
 @pytest.fixture(scope="session", autouse=True)
 def setup_database():
@@ -94,6 +96,7 @@ def make_user(client):
 def clean_test_users():
     yield
     with SessionLocal.begin() as db:
+        db.execute(delete(ChatEvent))
         db.execute(delete(OrderItem))
         db.execute(delete(OrderEvent))
         db.execute(delete(Order))

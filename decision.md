@@ -197,3 +197,58 @@ Why: Tests exercise the real ASGI stack and middleware, and the session manager 
 How it is implemented (files): `tests/conftest.py`, `tests/test_mcp.py`.
 Trade-off: Tests require the local port 8767 to be free.
 How to test: `py -3.11 -m pytest -q` → 44 passed.
+
+## D-019: Genie explicit tool-calling loop over the same MCP tools
+Date: 2026-12-23
+Status: Accepted
+Problem: Genie must offer streaming chat with visible tool calls, multi-turn edits, clarifying questions and a step limit, while using the exact same MCP tools as external clients and never relying on the prompt for safety.
+Options considered: Heavy agent framework; direct calls to `backend.commerce.py`; small explicit loop calling `/mcp` with the user's bearer token.
+Chosen: `agent/loop.py` runs a small explicit loop that calls the 8 MCP tools over Streamable HTTP at `settings.mcp_server_url` using `mcp.Client` and `Authorization: Bearer <token>`. `agent/llm.py` wraps Groq (`groq==1.7.0`, default `openai/gpt-oss-120b`) and Gemini (`/v1beta/interactions` REST, default `gemini-3.6-flash`), selected by `LLM_PROVIDER`, with exponential retries on 429/5xx.
+Why: One tool path and one guardrail service for Genie and external clients; the LLM proposes tool calls and code decides. Catalog text is compacted to allowed dishes and wrapped in `<untrusted_catalog_data>` before reaching the LLM; descriptions never enter the system prompt.
+How it is implemented (files): `agent/llm.py`, `agent/loop.py`, `backend/chat_api.py`, `tests/test_agent.py`.
+Trade-off: One short-lived MCP client per tool call adds a small session setup cost but avoids anyio cancel-scope conflicts with SSE streaming (D-022). Free-tier Groq rate limits can still trigger a structured `LLM_ERROR` event after retries.
+How to test: `py -3.11 -m pytest -q -k agent` (5 tests with a scripted LLM via `app.dependency_overrides[get_llm_factory]`); live check with real Groq key via `POST /api/chat/stream`.
+
+## D-020: SSE chat events and reconnect replay
+Date: 2026-12-23
+Status: Accepted
+Problem: The web UI needs streaming text, visible tool calls, cart updates, preview cards, guardrail blocks and reconnect support.
+Options considered: WebSocket; plain JSON polling; SSE `text/event-stream` with a persisted event log.
+Chosen: `POST /api/chat/stream` emits `id: <chat_events.id>`, `event: <name>`, `data: <json>` for `text_delta`, `tool_call`, `tool_result`, `cart_update`, `clarifying_question`, `confirmation_needed`, `blocked_by_guardrail`, `error`, `done`. Every event is saved in `chat_events`; `GET /api/chat/stream?session_id=...` with `Last-Event-ID` replays missed events, and `GET /api/chat/history` returns the full log.
+Why: SSE works over ordinary HTTP with the bearer header via `fetch` streaming; persisted IDs make reconnect exact.
+How it is implemented (files): `backend/models.py:ChatEvent`, `migrations/versions/03bbeece0d33_chat_events_for_streaming_replay.py`, `migrations/versions/8997614df0cd_chat_event_seq_unique_per_user_and_.py`, `backend/chat_api.py`, `web/lib/sse.ts`.
+Trade-off: Reconnect replays events after disconnect but does not continue an in-flight LLM turn; the client can send its last message again.
+How to test: `test_chat_end_to_end_with_user_confirmation_and_reconnect` verifies SSE events, `Last-Event-ID` replay and `/api/chat/history`.
+
+## D-021: CORS for the Next.js frontend
+Date: 2026-12-23
+Status: Accepted
+Problem: Browser requests from `http://localhost:3000` to `http://127.0.0.1:8000` were blocked (CORS was MISSING in `frontend_handoff.md`).
+Options considered: Next.js rewrite proxy; Starlette CORSMiddleware with explicit origins.
+Chosen: Add `CORSMiddleware` to FastAPI with `CORS_ORIGINS` (default `http://localhost:3000,http://127.0.0.1:3000`), allowing `Authorization`, `Content-Type`, `Last-Event-ID` and `Mcp-*` headers, and exposing `Mcp-Session-Id`.
+Why: Simple, explicit, and keeps browser credentials out of the URL.
+How it is implemented (files): `backend/main.py`, `backend/config.py`, `tests/test_agent.py:test_cors_preflight`.
+Trade-off: Deployed origins must be added to `CORS_ORIGINS` in Phase 6.
+How to test: `py -3.11 -m pytest -q -k cors`.
+
+## D-022: Streaming task-group safety for MCP client calls
+Date: 2026-12-23
+Status: Accepted
+Problem: Holding an `mcp.Client` (anyio task group) open across yields of a Starlette `StreamingResponse` raised `RuntimeError: Attempted to exit a cancel scope that isn't the current task's cancel scope`.
+Options considered: Run the whole turn outside StreamingResponse; use ASGI in-process MCP transport; create one short-lived MCP client per tool call.
+Chosen: `_mcp_call` in `agent/loop.py` opens and closes an `mcp.Client` inside a single await, before any SSE yield. LLM calls run via `asyncio.to_thread` so they never block uvicorn from serving `/mcp`.
+Why: Anyio requires a cancel scope to be exited in the task that entered it; short-lived clients satisfy this cleanly.
+How it is implemented (files): `agent/loop.py:_mcp_call`, `agent/loop.py:run_turn`.
+Trade-off: One MCP initialize handshake per tool call.
+How to test: `py -3.11 -m pytest -q -k chat` and live `POST /api/chat/stream` smoke test.
+
+## D-023: Next.js + TypeScript + Tailwind UI based on Stitch screens
+Date: 2026-12-23
+Status: Accepted
+Problem: The uploaded `frontend/` folder contains 8 static Stitch desktop mockups; we need a working web app wired to the backend.
+Options considered: Serve static HTML and inject JS; build a Next.js App Router project matching the Stitch look.
+Chosen: `web/` Next.js 16.5.3, React 19.3.1, Tailwind 4.3.5, TypeScript 5.9.3 (all exact pins in `web/package.json`), with screens for Auth, Profile, Browse, Menu, Chat + live cart, Preview/Confirm, History and Tracking, using the Stitch cream/charcoal/saffron palette and mobile bottom nav.
+Why: Matches the agreed stack and uses the uploaded designs as the visual reference while keeping all safety logic in the backend.
+How it is implemented (files): `web/app/**`, `web/components/**`, `web/lib/**`, `web/package.json`.
+Trade-off: City-center default address, no images and no payment (recorded as MISSING in `frontend_handoff.md`); browser token stored in `localStorage` with no refresh endpoint.
+How to test: `cd web && npm run typecheck && npm run build`.

@@ -4,11 +4,11 @@ Plain-English contract for building the web UI in Stitch and connecting it to th
 Shapes come from the real code in `backend/` and the live FastAPI OpenAPI schema (`/openapi.json`).
 
 **Status labels**
-- **BUILT** — exists in code and is covered by passing tests (Phases 1–3).
-- **PLANNED** — in `AGENTS.md` but not coded yet (Phase 4 Genie/UI, Phase 5 evals, Phase 6 deploy, Phase 7 good-to-have/bonus). Do not treat these as working.
+- **BUILT** — exists in code and is covered by passing tests (Phases 1–4).
+- **PLANNED** — in `AGENTS.md` but not coded yet (Phase 5 evals, Phase 6 deploy, Phase 7 good-to-have/bonus). Do not treat these as working.
 - **MISSING** — the UI needs it, but it is not in the current plan. These need a decision from you before the UI can rely on them.
 
-**Important:** there is no web UI code yet. In the tables below, a **BUILT** status means the *backend capability* exists and is tested; the screen itself is still to be built in Phase 4. **PLANNED** chat streaming events in section 4 are a proposed contract for Phase 4, not a working endpoint.
+**Important:** the Next.js UI in `web/` is built and wired to the backend. Chat streaming events in section 4 are live; the `done` event also carries optional `usage`, `latency_ms` and `order` fields.
 
 **Golden rules**
 1. The frontend only displays and sends. Allergen, diet, budget and confirmation checks live in `backend/guardrails.py`.
@@ -40,16 +40,16 @@ Shapes come from the real code in `backend/` and the live FastAPI OpenAPI schema
 | Untrusted catalog text | Descriptions wrapped in `<untrusted_catalog_data>` tags | `backend/sanitize.py` | **BUILT** |
 | Hinglish confirmation basics | "haan" confirms; "haan nahi" does not | `backend/guardrails.py:is_user_affirmation` | **BUILT** |
 | Remote MCP server `/mcp` (8 tools) | Not used by the web UI directly | `backend/mcp_server.py`, Streamable HTTP, bearer token, typed schemas, structured errors | **BUILT** |
-| Genie chat streaming | Streaming chat, visible tool calls, step limit | Phase 4 `agent/loop.py` | **PLANNED** |
-| Live cart panel synced from chat | Cart updates as the agent edits | Phase 4 | **PLANNED** |
-| Clarifying question logic | Exactly one question when ambiguity would change the order | Phase 4 | **PLANNED** |
+| Genie chat streaming | Streaming chat, visible tool calls, step limit | `agent/loop.py`, `backend/chat_api.py`, `web/app/chat/page.tsx` | **BUILT** |
+| Live cart panel synced from chat | Cart updates as the agent edits | `cart_update` SSE event, `web/components/CartPanel.tsx` | **BUILT** |
+| Clarifying question logic | Exactly one question when ambiguity would change the order | `CLARIFY:` handling in `agent/loop.py` | **BUILT** |
 | SSE live order tracking in chat | Push status changes without polling | Phase 7 good-to-have | **PLANNED** |
 | "Why this dish?" / blocked-items panel | Explanations powered by `block_reason` | Bonus 1 (flag) | **PLANNED** |
 | Full Hinglish UX | Voice/linguistic phrasing beyond confirm words | Bonus 2 (flag) | **PLANNED** |
 | Voice input/output | Browser Web Speech API | Bonus 3 (flag) | **PLANNED** |
 | Time/weather suggestions | Open-Meteo, still filtered | Bonus 4 (flag) | **PLANNED** |
 | Group order by link | Friends' diet/allergens apply per item | Bonus 5 (flag) | **PLANNED** |
-| Browser CORS | Cross-origin requests from the UI | No CORS middleware exists | **MISSING** |
+| Browser CORS | Cross-origin requests from the UI | `CORSMiddleware` in `backend/main.py` (`CORS_ORIGINS`) | **BUILT** |
 | Token refresh / session expiry API | Silent refresh | 7-day token only, no refresh | **MISSING** |
 | Restaurant & dish images | Thumbnails | No image fields in dataset | **MISSING** |
 | Multiple addresses / geocoding | Address picker, typed address → lat/lng | One default city-center address only | **MISSING** |
@@ -96,14 +96,14 @@ For every screen: **UI status is PLANNED** (Phase 4). The "Backend" line says wh
 - **Purpose:** order in natural language ("something spicy under ₹300 in 30 minutes, no peanuts, I am vegetarian").
 - **Data shown:** message bubbles, streaming text deltas, visible tool-call trace, clarifying question card, preview/confirm card, guardrail block card, error card.
 - **User actions:** send message, answer a clarifying question, press Yes/Confirm, retry on error.
-- **Endpoints:** `POST /api/cart/preview`, `POST /api/chat/confirm`, `POST /api/orders/place`, plus all cart/menu tools **PLANNED** to be called by the agent (Phase 4). There is **no** `/api/chat` or streaming endpoint yet: **PLANNED**.
-- **Streaming event contract:** section 4 (**PLANNED**, proposed).
+- **Endpoints:** `POST /api/cart/preview`, `POST /api/chat/confirm`, `POST /api/orders/place`, `POST /api/chat/stream` (SSE), `GET /api/chat/stream` (reconnect), `GET /api/chat/history`; the agent calls the same 8 `/mcp` tools. **Backend:** **BUILT**.
+- **Streaming event contract:** section 4 (**BUILT**).
 
 ### 2.7 Live cart panel
 - **Purpose:** always-visible view of what is about to be ordered; updates when the user or agent edits.
 - **Data shown:** items (name, quantity, unit_price, line_total, allergens, allergens_known), restaurant_id, total, profile_budget, warnings.
 - **User actions:** change quantity via `POST /api/cart/items` (sets exact quantity), remove via quantity `0` or `DELETE /api/cart/items/{dish_id}`, clear cart, go to Preview.
-- **Endpoints:** `GET /api/cart`, `POST /api/cart/items`, `DELETE /api/cart/items/{dish_id}`, `DELETE /api/cart`. **Backend:** **BUILT**; live push from chat **PLANNED** (Phase 4).
+- **Endpoints:** `GET /api/cart`, `POST /api/cart/items`, `DELETE /api/cart/items/{dish_id}`, `DELETE /api/cart`. **Backend:** **BUILT**; live `cart_update` push from chat **BUILT**.
 
 ### 2.8 Order preview & confirm
 - **Purpose:** show the exact total and get the user's own approval before an order can be placed.
@@ -453,7 +453,7 @@ Other codes: `ALLERGEN_DATA_MISSING`, `DIET_BLOCKED`, `RESTAURANT_CLOSED`, `BUDG
 
 ## 4. Chat streaming
 
-**Status: PLANNED (Phase 4). Nothing in section 4 is built yet.** There is no `/api/chat` or `/api/chat/stream` endpoint today. The format below is the exact proposed contract for the Phase 4 agent so the UI can be designed against it now. It will be updated in the same commit when implemented.
+**Status: BUILT (Phase 4).** `POST /api/chat/stream` emits these exact `event` names with `id: <chat_events.id>`, `event: <name>`, `data: <json>`. Every event is stored in `chat_events` and replayed on reconnect. The conversation below is illustrative (real tool arguments depend on the LLM).
 
 **Transport (proposed):** `POST /api/chat/stream` returning `text/event-stream` with `Cache-Control: no-cache`, one SSE event per line group:
 ```
@@ -567,7 +567,7 @@ event: done
 data: {"message_id":"m2","step_count":1}
 ```
 
-**Reconnect (PLANNED):** send `Last-Event-ID: <last id you received>` on reconnect to `GET /api/chat/stream?session_id=<id>` so the server replays missed events. Event persistence and replay are **not built**. Until Phase 4, the safe fallback is to refetch `GET /api/cart` and `GET /api/orders` on reconnect.
+**Reconnect (BUILT):** send `Last-Event-ID: <last id you received>` on reconnect to `GET /api/chat/stream?session_id=<id>` so the server replays stored events with `id > last`. `GET /api/chat/history?session_id=<id>` returns the full stored event list. An in-flight LLM turn is not resumed; resend the last message if needed.
 
 ---
 
@@ -631,7 +631,7 @@ For each screen, handle all of these. Error bodies are `ApiError` (flat) or `{"d
 - **Base URL (local backend):** `http://127.0.0.1:8000` (`GET /api/health` to check). **Deployed URL: PLANNED (Phase 6)** — do not hardcode any public URL yet.
 - **Frontend env var (suggested):** `NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000`. Never put `groq_api_key`, `DATABASE_URL`, or any server secret in `NEXT_PUBLIC_*`.
 - **Backend env file:** `.env.txt` in the repo root, read by `backend/config.py`, gitignored. Contains `groq_api_key` and `DATABASE_URL`.
-- **CORS: MISSING.** The backend has no CORS middleware. If the Stitch/Next.js UI runs on `http://localhost:3000` and calls `http://127.0.0.1:8000` directly, the browser will block it. Decide: (a) add CORS middleware to FastAPI for the dev origin(s), or (b) put a same-origin `/api/*` rewrite/proxy in Next.js. Until decided, use option (b) or test with a same-origin proxy.
+- **CORS: BUILT.** `backend/main.py` allows `CORS_ORIGINS` (default `http://localhost:3000,http://127.0.0.1:3000`) with `Authorization`, `Content-Type`, `Last-Event-ID` and `Mcp-*` headers. Set `CORS_ORIGINS` when deploying to another origin.
 - **Token storage (suggested):** store the `token` string from signup/login in `localStorage` under `twiggy_token`, send `Authorization: Bearer <token>` on every protected request; clear it on logout or `401 AUTH_INVALID`. Token lifetime is 7 days; no refresh endpoint (**MISSING**).
 - **Run backend locally (Python 3.11 via `py -3.11`):**
 ```
@@ -640,7 +640,7 @@ py -3.11 -m alembic upgrade head
 py -3.11 -m backend.seed
 py -3.11 -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
-OpenAPI docs: `http://127.0.0.1:8000/docs`, schema: `http://127.0.0.1:8000/openapi.json`.
+OpenAPI docs: `http://127.0.0.1:8000/docs`, schema: `http://127.0.0.1:8000/openapi.json`. Frontend: `cd web && npm install && npm run dev` → `http://localhost:3000` (`NEXT_PUBLIC_API_BASE_URL` defaults to `http://127.0.0.1:8000`).
 - **Test account:** there is no seeded email/password (**MISSING**). Get a fresh test user and token:
 ```
 curl -X POST http://127.0.0.1:8000/api/eval/token \
@@ -866,7 +866,7 @@ export interface OrdersResponse {
   orders: OrderOut[];
 }
 
-// PLANNED (Phase 4) — chat streaming events; NOT implemented yet.
+// BUILT (Phase 4) — chat streaming events; done also carries optional usage, latency_ms and order.
 export type ChatEvent =
   | { event: "text_delta"; data: { message_id: string; delta: string } }
   | { event: "tool_call"; data: { call_id: string; name: string; arguments: Record<string, unknown> } }
@@ -907,7 +907,7 @@ JSON files in `/mocks` match the types above and use real seed IDs/prices. Use t
 | `mocks/orders.json` | `OrdersResponse` | History with `PLACED` and `CANCELLED` orders |
 | `mocks/error.json` | `ApiError` | `ALLERGEN_BLOCKED` flat error |
 | `mocks/auth_error.json` | `HttpErrorEnvelope` | `401 AUTH_INVALID` wrapped error |
-| `mocks/chat_events.json` | `ChatEvent[]` | **PLANNED** raw event sequence from section 4 |
+| `mocks/chat_events.json` | `ChatEvent[]` | Illustrative raw event sequence from section 4 (live contract) |
 | `mocks/order_sse_events.json` | `OrderSseEvent[]` | **PLANNED** live tracking SSE events |
 
 ---

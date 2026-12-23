@@ -44,7 +44,14 @@ def normalize_database_url(url: str) -> str:
 class Settings:
     database_url: str
     groq_api_key: str = ""
+    gemini_api_key: str = ""
     llm_provider: str = "groq"
+    groq_model: str = "openai/gpt-oss-120b"
+    gemini_model: str = "gemini-3.6-flash"
+    llm_max_steps: int = 12
+    llm_retries: int = 3
+    mcp_server_url: str = "http://127.0.0.1:8000/mcp"
+    cors_origins: tuple[str, ...] = ("http://localhost:3000", "http://127.0.0.1:3000")
     eta_speed_kmh: float = 30.0
     default_budget: int = 1000
     eval_rate_limit_per_minute: int = 10
@@ -57,12 +64,25 @@ class Settings:
         database_url = os.environ.get("DATABASE_URL") or env.get("DATABASE_URL", "")
         if not database_url:
             raise ValueError("DATABASE_URL is missing from .env.txt")
+        origins = os.environ.get("CORS_ORIGINS") or env.get("CORS_ORIGINS")
         return cls(
             database_url=normalize_database_url(database_url),
             groq_api_key=os.environ.get("GROQ_API_KEY")
             or os.environ.get("groq_api_key")
             or env.get("groq_api_key", ""),
+            gemini_api_key=os.environ.get("GEMINI_API_KEY")
+            or os.environ.get("gemini_api_key")
+            or env.get("gemini_api_key", ""),
             llm_provider=os.environ.get("LLM_PROVIDER") or env.get("LLM_PROVIDER", "groq"),
+            groq_model=os.environ.get("GROQ_MODEL") or env.get("GROQ_MODEL", "openai/gpt-oss-120b"),
+            gemini_model=os.environ.get("GEMINI_MODEL") or env.get("GEMINI_MODEL", "gemini-3.6-flash"),
+            llm_max_steps=int(os.environ.get("LLM_MAX_STEPS") or env.get("LLM_MAX_STEPS", "12")),
+            llm_retries=int(os.environ.get("LLM_RETRIES") or env.get("LLM_RETRIES", "3")),
+            mcp_server_url=os.environ.get("MCP_SERVER_URL")
+            or env.get("MCP_SERVER_URL", "http://127.0.0.1:8000/mcp"),
+            cors_origins=tuple(o.strip() for o in origins.split(",")) if origins else (
+                "http://localhost:3000", "http://127.0.0.1:3000"
+            ),
         )
 
 

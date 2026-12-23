@@ -5,8 +5,9 @@ Food delivery Commerce API, remote MCP server and chat agent for 6 Indian cities
 ## Current status
 - **Phase 1 complete:** schema, Alembic migration, exact-ID dataset seed, signup/login/profile, rate-limited `POST /api/eval/token`, pytest suite.
 - **Phase 2 complete:** ETA + IST hours, search/menu filters, cart with quantity changes/removal, single guardrail service, one-time preview, >₹2,000 second confirmation, Genie user-confirmation gate, order lifecycle simulator, 36 tests.
-- **Phase 3 complete:** remote MCP server at `/mcp` using `MCPServer` v2, bearer auth, 8 typed tools calling the same guardrail service, structured `{code, message, next}` errors, 8 MCP tests (44 total).
-- Phases 4–7 are pending; see `AGENTS.md` for the full build plan. The uploaded `frontend/` folder contains Stitch desktop screen mockups to wire in Phase 4.
+- **Phase 3 complete:** remote MCP server at `/mcp` using `MCPServer` v2, bearer auth, 8 typed tools calling the same guardrail service, structured `{code, message, next}` errors.
+- **Phase 4 complete:** Genie explicit tool-calling loop over `/mcp` (Groq/Gemini swappable via `LLM_PROVIDER`), streaming chat + visible tool trace + reconnect, Next.js/TypeScript/Tailwind UI in `web/` based on the Stitch mockups in `frontend/`, CORS for the browser, 49 tests total.
+- Phases 5–7 are pending; see `AGENTS.md` for the full build plan.
 
 ## Setup
 Use Python 3.11 (`py -3.11` on this machine).
@@ -78,7 +79,17 @@ Errors return `{"code": "...", "message": "...", "next": "..."}`.
 ```
 py -3.11 -m pytest -q
 ```
-Phase 3 result: **44 passed in 642.39s** against the hosted Supabase pooler (verified 2026-12-22; latency is dominated by network round trips to Supabase). MCP Inspector CLI verified `tools/list` and `tools/call` against `http://127.0.0.1:8000/mcp` (exit code 0).
+Phase 4 result: **49 passed in 770.44s** against the hosted Supabase pooler (verified 2026-12-23; latency is dominated by network round trips to Supabase). MCP Inspector CLI verified `tools/list` and `tools/call` (exit code 0); `cd web && npm run typecheck && npm run build` succeeded. Live Groq tool-calling smoke test worked end to end; free-tier 429 rate limits are handled with retries and a structured `LLM_ERROR` event when exhausted.
+
+## Web UI (Phase 4)
+```
+cd web
+npm install
+npm run dev
+```
+Open `http://localhost:3000`. The UI reads `NEXT_PUBLIC_API_BASE_URL` (default `http://127.0.0.1:8000`) and stores the bearer token in `localStorage` under `twiggy_token`. CORS allows `http://localhost:3000` and `http://127.0.0.1:3000` by default; set `CORS_ORIGINS` to change it. Verify with `npm run typecheck && npm run build`.
+
+**Agent env vars (in `.env.txt`):** `LLM_PROVIDER=groq|gemini`, `GROQ_MODEL` (default `openai/gpt-oss-120b`), `GEMINI_API_KEY` + `GEMINI_MODEL` (default `gemini-3.6-flash`), `LLM_MAX_STEPS` (12), `LLM_RETRIES` (3), `MCP_SERVER_URL` (default `http://127.0.0.1:8000/mcp`).
 
 ## Eval results
 Coming in Phase 5: one command running all 40 intents from `data/intents.json`, reporting task success, constraint violations, average tool calls, latency and cost, including failures.

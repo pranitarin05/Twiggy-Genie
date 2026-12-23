@@ -25,8 +25,15 @@ Twiggy Genie is a Python FastAPI commerce backend backed by Postgres (Supabase),
 - `backend/errors.py:ToolError` → `CallToolResult(isError=True, content=[JSON], structuredContent={code, message, next})`.
 - `tests/test_mcp.py`: 8 real Streamable HTTP client tests (auth, schemas, guardrails, high value, Genie confirmation, isolation, injections); total suite 44 passed. Verified with MCP Inspector CLI (`tools/list`, `tools/call`).
 
+## Implemented in Phase 4
+- `agent/llm.py`: Groq (`groq==1.7.0`, `openai/gpt-oss-120b`) and Gemini (`/v1beta/interactions` REST, `gemini-3.6-flash`) adapters selected by `LLM_PROVIDER`, with exponential retries on 429/5xx. System prompt never contains catalog text.
+- `agent/loop.py`: small explicit loop calling the 8 `/mcp` tools with one short-lived `mcp.Client` per call, step limit (12), delimited `<untrusted_catalog_data>` tool results, `CLARIFY:` one-question handling, server-side user "yes" confirmation gate before `place_order`.
+- `backend/chat_api.py` + `backend/models.py:ChatEvent`: `POST /api/chat/stream` SSE events persisted for `Last-Event-ID` replay via `GET /api/chat/stream` and `GET /api/chat/history`.
+- `backend/main.py`: `CORSMiddleware` for Next.js dev origins; settings in `backend/config.py`.
+- `web/`: Next.js 16.5.3 + React 19.3.1 + Tailwind 4.3.5 + TypeScript 5.9.3 UI (Auth, Profile, Browse, Menu, Chat + live cart + preview/confirm, Orders, Tracking), styled from `frontend/` Stitch screens.
+- `tests/test_agent.py`: 5 tests (streaming flow, user confirmation, clarifying question, multi-turn edit, injection gate, CORS, provider/retry); total suite 49 passed. `npm run typecheck && npm run build` passes.
+
 ## Planned next phases
-- Phase 4: `agent/` explicit tool-calling loop (Groq/Gemini swappable via env) and Next.js + TypeScript + Tailwind UI using the uploaded `frontend/` Stitch mockups.
 - Phase 5: `evals/` one-command run of all 40 intents with real metrics written to `README.md`.
 - Phases 6–7: deploy, final docs, then good-to-have and bonus features behind flags.
 

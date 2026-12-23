@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
+from starlette.middleware.cors import CORSMiddleware
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
@@ -19,6 +20,7 @@ from backend.auth import (
 )
 from backend.config import get_settings
 from backend.constants import normalize_allergen_values
+from backend.chat_api import router as chat_router
 from backend.commerce import (
     add_to_cart,
     advance_order,
@@ -60,8 +62,21 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         yield
 
 
-app = FastAPI(title="Twiggy Genie Commerce API", version="0.3.0", lifespan=lifespan)
+app = FastAPI(title="Twiggy Genie Commerce API", version="0.4.0", lifespan=lifespan)
 app.add_middleware(McpBearerAuthMiddleware)
+cors_settings = get_settings()
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=list(cors_settings.cors_origins),
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=[
+        "Authorization", "Content-Type", "Last-Event-ID", "X-Forwarded-For",
+        "Mcp-Method", "Mcp-Name", "Mcp-Protocol-Version", "Mcp-Session-Id",
+    ],
+    expose_headers=["Mcp-Session-Id"],
+)
+app.include_router(chat_router)
 
 
 @app.exception_handler(ToolError)

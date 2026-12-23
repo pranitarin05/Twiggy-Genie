@@ -69,6 +69,29 @@ Which requirement or points it covers: Structured tool errors, prompt-injection 
 How it works in 3 lines: `_call_service` catches `backend/errors.py:ToolError` and builds a `CallToolResult` with the same JSON in both `content` text and `structuredContent`. Allergen, diet, budget and confirmation checks stay in `backend/guardrails.py`.
 What would go wrong without it: A model could misread a plain error string as success, or a client could not tell a guardrail block from a normal tool result.
 
+## Phase 4 features
+
+### Genie chat with visible tool calls
+What it does: Lets you order in plain English, see every tool Genie calls, watch the cart update live, and confirm with a Yes button.
+Why we are adding it: It is the main way users interact with Twiggy, and it must follow the same safety rules as any external MCP client.
+Which requirement or points it covers: Streaming chat, visible tool calls, multi-turn edits, one clarifying question when needed, always preview before ordering, step limit, swappable LLM provider.
+How it works in 3 lines: `agent/loop.py` runs a small explicit loop that calls the 8 `/mcp` tools with the user's bearer token; `agent/llm.py` talks to Groq or Gemini depending on `LLM_PROVIDER` and retries rate limits. Only the user's own "yes" or Confirm button writes the confirmation in the database before `place_order`.
+What would go wrong without it: Users would have to browse manually, or an LLM could place an order from a system prompt claim that the user agreed.
+
+### Streaming events and reconnect
+What it does: Sends text, tool calls, cart updates, previews and guardrail blocks as a live stream, and replays missed events on reconnect.
+Why we are adding it: Ordering takes several backend calls; showing progress live keeps the user informed and makes blocks understandable.
+Which requirement or points it covers: Streaming chat, guardrail feedback, Last-Event-ID reconnect.
+How it works in 3 lines: `backend/chat_api.py` streams `text/event-stream` events and saves each in `chat_events`; `GET /api/chat/stream` replays events after `Last-Event-ID`. `web/lib/sse.ts` reads the stream with the bearer header.
+What would go wrong without it: The chat would freeze silently during tool calls and lose its state if the connection dropped.
+
+### Web UI and CORS
+What it does: Provides working sign up/log in, profile, browse, menu, chat + live cart, preview/confirm, order history and tracking screens in a mobile-first design based on the uploaded Stitch screens.
+Why we are adding it: The Stitch folder contains static mockups; users need a real app connected to the backend.
+Which requirement or points it covers: Next.js + TypeScript + Tailwind, CORS for browser requests, frontend only displays and sends.
+How it works in 3 lines: `web/` uses Next.js 16.5.3, React 19.3.1 and Tailwind 4.3.5 with pinned versions and calls `/api/*` using the bearer token in `localStorage`. `backend/main.py` allows the dev browser origins via `CORSMiddleware`.
+What would go wrong without it: The browser would block cross-origin API calls and the mockups would have no data.
+
 ## Short answers to key questions
 - **Why does the confirmation id live in code (not in the prompt)?** Because `preview_order` creates a random token stored in `order_previews` and bound to a SHA-256 hash of the user, cart items, prices and address, expiring in 10 minutes. A model or injected restaurant text cannot invent that token or forge the hash, and `place_order` checks it in `backend/guardrails.py:check_preview_for_place` before creating an order.
 - **How does the agent decide to ask or act?** In Phase 4 the explicit loop in `agent/loop.py` asks exactly one question only when the missing detail would change what gets ordered (for example "make it two" with an empty cart); otherwise it acts and states its assumption. All safety decisions still come from `backend/guardrails.py`.
