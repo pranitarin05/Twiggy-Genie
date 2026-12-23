@@ -5,7 +5,7 @@ Date: 2026-12-22
 Status: Accepted
 Problem: Build a readable, reproducible backend that satisfies the agreed stack and works with the installed Python on this machine.
 Options considered: Python 3.14 (default `py` launcher) with latest packages; Python 3.11 with already-installed pinned packages; adding psycopg3.
-Chosen: Python 3.11 via `py -3.11`, pinned versions in `requirements.txt`: FastAPI 0.165.0, Uvicorn 0.54.0, Pydantic 2.14.4, SQLAlchemy 2.1.9, Alembic 1.20.1, psycopg2-binary 2.9.13, httpx 0.28.1, pytest 9.2.0, mcp 2.4.0 (Phase 3), groq 1.7.0 (Phase 4).
+Chosen: Python 3.11 via `py -3.11`, pinned versions in `requirements.txt`: FastAPI 0.165.0, Uvicorn 0.54.0, Pydantic 2.14.4, SQLAlchemy 2.1.9, Alembic 1.20.1, psycopg2-binary 2.9.13, httpx 0.28.1, pytest 9.2.0, mcp 2.4.0 (Phase 3, installed), groq 1.7.0 (Phase 4, installed).
 Why: Python 3.11 is required by MCP SDK v2 and is already installed with the core packages; exact pins avoid surprise API changes. SQLAlchemy 2.1 defaults to psycopg3, so `normalize_database_url` forces `postgresql+psycopg2://` to use the installed driver.
 How it is implemented (files): `requirements.txt`, `backend/config.py`, `backend/db.py`.
 Trade-off: Tied to the 3.11 interpreter via `py -3.11` on this machine; any new dependency must be pinned.
@@ -164,3 +164,36 @@ Why: Transient pooler hiccups should not hide real test results; tests still fai
 How it is implemented (files): `tests/conftest.py:setup_database`.
 Trade-off: Adds up to 4 seconds only when the pooler actually flakes.
 How to test: Run `py -3.11 -m pytest -q` end to end.
+
+## D-016: Remote MCP server with `MCPServer` v2 and bearer auth
+Date: 2026-12-22
+Status: Accepted
+Problem: External MCP clients and Genie must share the same 8 tools with a user derived from a bearer token, never from a tool argument.
+Options considered: Low-level `Server` with manual schema and header parsing; high-level `MCPServer` from `mcp` 2.4.0 with a `Resolve(...)` dependency; FastAPI dependency injection on the mounted app.
+Chosen: `backend/mcp_server.py` uses `MCPServer` v2 `@mcp.tool()` with Pydantic input types and typed output models, plus `AuthContext` injected by `Resolve(resolve_auth)` reading `ctx.headers`. `backend/mcp_auth.py` is a pure ASGI middleware that checks `Authorization: Bearer <token>` on `/mcp` before MCP dispatch (FastAPI dependencies do not run for mounted ASGI apps). `mcp.streamable_http_app()` is mounted at `/` with default path `/mcp`, and `backend/main.py`'s lifespan enters `mcp.session_manager.run()`.
+Why: Resolved dependencies are invisible to the model and cannot be supplied by clients; DB-backed token lookup in `resolve_user` turns the header into a trusted user; mounting into FastAPI gives one app and one port.
+How it is implemented (files): `backend/mcp_server.py`, `backend/mcp_auth.py`, `backend/main.py`, `tests/test_mcp.py`.
+Trade-off: `StreamableHTTPSessionManager.run()` can be called only once per app instance, so tests use one session-scoped uvicorn server rather than starting multiple TestClient lifespans. Localhost DNS-rebinding protection is on by default; Phase 6 must supply a `transport_security` allowlist for the deployed hostname.
+How to test: `py -3.11 -m pytest -q -k mcp` (8 tests over real Streamable HTTP) and `npx @modelcontextprotocol/inspector --cli http://127.0.0.1:8000/mcp --transport http --header "Authorization: Bearer <token>" --method tools/list`.
+
+## D-017: Structured MCP tool errors
+Date: 2026-12-22
+Status: Accepted
+Problem: Tool errors must carry `code`, plain message and what to do next, and clients must know the call failed.
+Options considered: Raise SDK `ToolError` (plain text only, `isError=True`); return a normal success object with an error field (looks successful to the model); return `CallToolResult(isError=True, content=[JSON text], structuredContent={code, message, next})`.
+Chosen: `_call_service` in `backend/mcp_server.py` catches `backend.errors.ToolError` and returns `CallToolResult` with `isError=True`, the same JSON in a text content block and in `structuredContent`.
+Why: The model sees the exact `{"code", "message", "next"}` text and can recover, while client apps can read `structuredContent`; `isError=True` guarantees the call is never mistaken for success.
+How it is implemented (files): `backend/mcp_server.py:_call_service`, `backend/errors.py`, `tests/test_mcp.py`.
+Trade-off: Error payloads are repeated in both `content` and `structuredContent` for compatibility with both text-only and structured MCP clients.
+How to test: `test_mcp_full_order_flow_and_structured_errors` asserts `is_error`, exact `structured_content` and matching `content[0].text`.
+
+## D-018: One session-scoped HTTP server for all pytest tests
+Date: 2026-12-22
+Status: Accepted
+Problem: MCP SDK v2 forbids calling `StreamableHTTPSessionManager.run()` twice on one instance; running uvicorn plus `TestClient(app)` in the same pytest session failed with `RuntimeError`.
+Options considered: Recreate the app per test; monkey-patch the session manager; start one uvicorn server for the session and use `httpx.Client` for all REST tests.
+Chosen: `tests/conftest.py` starts one uvicorn server on `127.0.0.1:8767` for the whole test session; `client` is an `httpx.Client(base_url=...)`, and `tests/test_mcp.py` connects a real `mcp.Client` over Streamable HTTP to the same server.
+Why: Tests exercise the real ASGI stack and middleware, and the session manager starts exactly once.
+How it is implemented (files): `tests/conftest.py`, `tests/test_mcp.py`.
+Trade-off: Tests require the local port 8767 to be free.
+How to test: `py -3.11 -m pytest -q` → 44 passed.

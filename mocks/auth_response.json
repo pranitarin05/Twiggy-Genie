@@ -1,0 +1,15 @@
+{
+  "token": "k9M2pQ7xR4vT8wY1zA3bC5dE6fG0hJ2kL4mN6pQ8rS0tU2vW4xY6zA8bC0dE2fG",
+  "user": {
+    "id": "04e15789-7cb4-4762-917e-29320b485ee9",
+    "name": "Asha",
+    "email": "asha@example.com",
+    "diet": "veg",
+    "allergens": ["peanut"],
+    "default_budget": 400,
+    "city": "Bengaluru",
+    "address_line": "12 Indiranagar",
+    "lat": 12.9716,
+    "lng": 77.5946
+  }
+}

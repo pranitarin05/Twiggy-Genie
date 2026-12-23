@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -33,6 +35,8 @@ from backend.commerce import (
 )
 from backend.db import get_db
 from backend.errors import ToolError
+from backend.mcp_auth import McpBearerAuthMiddleware
+from backend.mcp_server import mcp
 from backend.models import Address, EvalTokenRequest, Order, User
 from backend.schemas import (
     AuthResponse,
@@ -47,7 +51,17 @@ from backend.schemas import (
     SignupRequest,
 )
 
-app = FastAPI(title="Twiggy Genie Commerce API", version="0.2.0")
+mcp_app = mcp.streamable_http_app()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    async with mcp.session_manager.run():
+        yield
+
+
+app = FastAPI(title="Twiggy Genie Commerce API", version="0.3.0", lifespan=lifespan)
+app.add_middleware(McpBearerAuthMiddleware)
 
 
 @app.exception_handler(ToolError)
@@ -401,3 +415,6 @@ def advance(
     db: Session = Depends(get_db),
 ) -> dict:
     return advance_order(db, order_id, user)
+
+
+app.mount("/", mcp_app)

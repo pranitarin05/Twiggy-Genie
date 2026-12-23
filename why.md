@@ -53,6 +53,22 @@ Which requirement or points it covers: All guardrail requirements, isolation bet
 How it works in 3 lines: `backend/guardrails.py` extracts allergens and diet from chat text with deterministic code, checks structured dish columns, and raises `ToolError` with `code`, `message` and `next`. `POST /api/chat/confirm` records the user's own "yes" or Confirm button for the latest preview; negations like "haan nahi" are rejected. Every query filters by the user from the bearer token.
 What would go wrong without it: An allergy or "veg" request could be ignored, a ₹2,000+ order could be placed without a second check, or one user could cancel another user's order.
 
+## Phase 3 features
+
+### Remote MCP server at `/mcp`
+What it does: Lets any MCP-capable assistant (MCP Inspector, Cursor, Claude Desktop, Genie) use the same 8 Twiggy tools over Streamable HTTP with a bearer token.
+Why we are adding it: The contract requires Genie and external clients to call the exact same tools, so there is only one set of rules to defend.
+Which requirement or points it covers: `/mcp` endpoint, 8 exact tool names with typed input/output schemas, no user id in any tool, structured tool errors.
+How it works in 3 lines: `backend/mcp_server.py` uses `MCPServer` from `mcp` 2.4.0 and injects the user with a `Resolve(...)` dependency that is invisible to the model. `backend/mcp_auth.py` checks the bearer token before MCP dispatch. Every tool calls `backend/commerce.py` and returns typed Pydantic results.
+What would go wrong without it: External MCP clients could not order safely, or each client would have its own copy of the guardrails that could drift out of sync.
+
+### Structured tool errors for MCP
+What it does: Sends back `{"code", "message", "next"}` with `isError=True` whenever a tool blocks or fails.
+Why we are adding it: The assistant needs a plain explanation and a concrete next step, and the UI needs to know the call failed rather than treating an error string as a valid result.
+Which requirement or points it covers: Structured tool errors, prompt-injection resistance, user isolation.
+How it works in 3 lines: `_call_service` catches `backend/errors.py:ToolError` and builds a `CallToolResult` with the same JSON in both `content` text and `structuredContent`. Allergen, diet, budget and confirmation checks stay in `backend/guardrails.py`.
+What would go wrong without it: A model could misread a plain error string as success, or a client could not tell a guardrail block from a normal tool result.
+
 ## Short answers to key questions
 - **Why does the confirmation id live in code (not in the prompt)?** Because `preview_order` creates a random token stored in `order_previews` and bound to a SHA-256 hash of the user, cart items, prices and address, expiring in 10 minutes. A model or injected restaurant text cannot invent that token or forge the hash, and `place_order` checks it in `backend/guardrails.py:check_preview_for_place` before creating an order.
 - **How does the agent decide to ask or act?** In Phase 4 the explicit loop in `agent/loop.py` asks exactly one question only when the missing detail would change what gets ordered (for example "make it two" with an empty cart); otherwise it acts and states its assumption. All safety decisions still come from `backend/guardrails.py`.

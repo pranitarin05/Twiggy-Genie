@@ -1,0 +1,7 @@
+{
+  "detail": {
+    "code": "AUTH_INVALID",
+    "message": "The bearer token is invalid or expired.",
+    "next": "Log in again or request a fresh token from POST /api/eval/token."
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "preview_id": "eWOjEU1CU0vKC6t_s4ldp20uOJgxoZW0",
+  "preview_token": "eWOjEU1CU0vKC6t_s4ldp20uOJgxoZW0",
+  "expires_in_minutes": 10,
+  "expires_at": "2026-12-22T12:07:10.970699+00:00",
+  "items": [
+    {
+      "dish_id": "D0001",
+      "restaurant_id": "R001",
+      "name": "Mysore Masala Dosa",
+      "veg_type": "veg",
+      "jain_friendly": false,
+      "allergens": [],
+      "allergens_known": false,
+      "quantity": 2,
+      "unit_price": 343,
+      "line_total": 686
+    }
+  ],
+  "total": 686,
+  "requires_second_confirmation": false,
+  "second_confirmation_id": null,
+  "warnings": [],
+  "next": "Wait for the user's own 'yes' or Confirm button, then call POST /api/chat/confirm with this preview_id before calling place_order."
+}

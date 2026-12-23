@@ -1,0 +1,12 @@
+{
+  "id": "04e15789-7cb4-4762-917e-29320b485ee9",
+  "name": "Asha",
+  "email": "asha@example.com",
+  "diet": "veg",
+  "allergens": ["peanut"],
+  "default_budget": 400,
+  "city": "Bengaluru",
+  "address_line": "12 Indiranagar",
+  "lat": 12.9716,
+  "lng": 77.5946
+}

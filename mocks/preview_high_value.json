@@ -1,0 +1,25 @@
+{
+  "preview_id": "gH7kL3mN9pQ1rS5tU7vW9xY1zA3bC5dE7fG9hJ1kL3mN5pQ7rS9tU1vW3xY5zA7bC9dE1fG3",
+  "preview_token": "gH7kL3mN9pQ1rS5tU7vW9xY1zA3bC5dE7fG9hJ1kL3mN5pQ7rS9tU1vW3xY5zA7bC9dE1fG3",
+  "expires_in_minutes": 10,
+  "expires_at": "2026-12-22T12:17:10.970699+00:00",
+  "items": [
+    {
+      "dish_id": "D0001",
+      "restaurant_id": "R001",
+      "name": "Mysore Masala Dosa",
+      "veg_type": "veg",
+      "jain_friendly": false,
+      "allergens": [],
+      "allergens_known": false,
+      "quantity": 10,
+      "unit_price": 343,
+      "line_total": 3430
+    }
+  ],
+  "total": 3430,
+  "requires_second_confirmation": true,
+  "second_confirmation_id": "sT4uV6wX8yZ0aB2cD4eF6gH8iJ0kL2mN4oP6qR8sT0uV2wX4yZ6aB8cD0eF2gH4iJ6",
+  "warnings": [],
+  "next": "Wait for the user's own 'yes' or Confirm button, then call POST /api/chat/confirm with this preview_id before calling place_order. Because the total exceeds ₹2,000, place_order also requires the separate second_confirmation_id returned here after a second confirmation."
+}

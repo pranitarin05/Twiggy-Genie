@@ -1,0 +1,5 @@
+{
+  "code": "ALLERGEN_BLOCKED",
+  "message": "Lemon Rice (Regular) contains peanut, which you are allergic to.",
+  "next": "Choose a dish without peanut."
+}

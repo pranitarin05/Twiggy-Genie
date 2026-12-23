@@ -1,0 +1,70 @@
+{
+  "restaurant": {
+    "id": "R001",
+    "name": "Chaat Hub 1",
+    "city": "Bengaluru",
+    "cuisine": "South Indian",
+    "rating": 4.7,
+    "open_hours": "10:00-23:00",
+    "description": "<untrusted_catalog_data>South Indian favourites in Bengaluru, cooked fresh.</untrusted_catalog_data>"
+  },
+  "dishes": [
+    {
+      "id": "D0001",
+      "name": "Mysore Masala Dosa",
+      "veg_type": "veg",
+      "jain_friendly": false,
+      "spice_level": 4,
+      "allergens": [],
+      "allergens_known": false,
+      "price": 343,
+      "prep_minutes": 10,
+      "eta_minutes": 27,
+      "rating": 4.1,
+      "allowed_for_user": false,
+      "block_reason": {
+        "code": "ALLERGEN_DATA_MISSING",
+        "message": "Allergen data is missing for Mysore Masala Dosa and you have allergies (peanut).",
+        "next": "Choose a dish whose allergens are listed."
+      }
+    },
+    {
+      "id": "D0002",
+      "name": "Chettinad Chicken",
+      "veg_type": "nonveg",
+      "jain_friendly": false,
+      "spice_level": 4,
+      "allergens": [],
+      "allergens_known": false,
+      "price": 286,
+      "prep_minutes": 18,
+      "eta_minutes": 35,
+      "rating": 3.3,
+      "allowed_for_user": false,
+      "block_reason": {
+        "code": "DIET_BLOCKED",
+        "message": "Chettinad Chicken is nonveg, which is not allowed for your veg diet.",
+        "next": "Choose a veg dish."
+      }
+    },
+    {
+      "id": "D0010",
+      "name": "Lemon Rice (Regular)",
+      "veg_type": "veg",
+      "jain_friendly": true,
+      "spice_level": 2,
+      "allergens": ["peanut"],
+      "allergens_known": true,
+      "price": 228,
+      "prep_minutes": 25,
+      "eta_minutes": 44,
+      "rating": 4.3,
+      "allowed_for_user": false,
+      "block_reason": {
+        "code": "ALLERGEN_BLOCKED",
+        "message": "Lemon Rice (Regular) contains peanut, which you are allergic to.",
+        "next": "Choose a dish without peanut."
+      }
+    }
+  ]
+}

@@ -1,13 +1,15 @@
 from __future__ import annotations
 
+import threading
 import time
 import uuid
 from dataclasses import dataclass
 
+import httpx
 import pytest
+import uvicorn
 from alembic import command
 from alembic.config import Config
-from fastapi.testclient import TestClient
 from sqlalchemy import delete
 
 from backend.db import SessionLocal
@@ -25,6 +27,8 @@ from backend.models import (
 )
 from backend.seed import seed_database
 
+TEST_PORT = 8767
+
 
 @pytest.fixture(scope="session", autouse=True)
 def setup_database():
@@ -39,9 +43,24 @@ def setup_database():
             time.sleep(2)
 
 
+@pytest.fixture(scope="session")
+def server(setup_database):
+    config = uvicorn.Config(app, host="127.0.0.1", port=TEST_PORT, log_level="warning")
+    instance = uvicorn.Server(config)
+    thread = threading.Thread(target=instance.run, daemon=True)
+    thread.start()
+    for _ in range(50):
+        if instance.started:
+            break
+        time.sleep(0.2)
+    yield f"http://127.0.0.1:{TEST_PORT}"
+    instance.should_exit = True
+    thread.join(timeout=5)
+
+
 @pytest.fixture
-def client():
-    with TestClient(app) as test_client:
+def client(server):
+    with httpx.Client(base_url=server, timeout=60.0) as test_client:
         yield test_client
 
 

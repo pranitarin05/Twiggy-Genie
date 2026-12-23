@@ -1,14 +1,18 @@
 # Twiggy Genie flows
 
-Diagrams marked **Phase 1** are implemented. Diagrams marked **Planned** describe the exact design to be built in that phase and will be updated when the code lands.
+Diagrams marked **Phase 1**, **Phase 2** or **Phase 3** are implemented. Diagrams marked **Planned** describe the exact design to be built in that phase and will be updated when the code lands.
 
 ## System overview (Phase 1)
 
 ```mermaid
 flowchart LR
   Client[REST client / eval script] --> API[FastAPI app\nbackend/main.py]
+  MCP[MCP client / Inspector / Cursor] -->|Bearer + Streamable HTTP /mcp| MS[MCPServer v2\nbackend/mcp_server.py]
+  MS --> Guard[Single safety layer\nbackend/guardrails.py + commerce.py]
+  API --> Guard
+  Guard --> DB[(Postgres\nSupabase pooler)]
   API --> Auth[Auth dependency\nbackend/auth.py]
-  API --> DB[(Postgres\nSupabase pooler)]
+  MS --> Auth
   Seed[Seed script\nbackend/seed.py] --> DB
   Alembic[Migrations\nmigrations/] --> DB
   Config[.env.txt -> config.py] --> API
@@ -118,6 +122,37 @@ Step by step:
 4. Every protected request resolves the token to exactly one `User`; there is no user id argument in any request.
 5. Missing or invalid tokens return structured `401` errors with `code`, `message` and `next`.
 
+## Remote MCP server (Phase 3)
+
+```mermaid
+sequenceDiagram
+  participant C as MCP client\n(Inspector, Cursor, Genie)
+  participant MW as McpBearerAuthMiddleware\nbackend/mcp_auth.py
+  participant MS as MCPServer v2\nbackend/mcp_server.py
+  participant SV as commerce.py + guardrails.py
+  participant D as Postgres
+  C->>MW: POST /mcp with Authorization: Bearer token
+  MW->>D: resolve_user(hash of token)
+  MW-->>C: 401 {code,message,next} if missing or invalid
+  MW->>MS: forward request
+  C->>MS: tools/list
+  MS-->>C: 8 tools, typed inputSchema + outputSchema, no user_id
+  C->>MS: tools/call (e.g. add_to_cart)
+  MS->>MS: Resolve(resolve_auth) injects AuthContext from ctx.headers
+  MS->>SV: call shared service with User from token
+  SV->>D: read/write in user's scope
+  MS-->>C: structuredContent result or isError=True {code,message,next}
+```
+
+Step by step:
+1. `backend/mcp_auth.py` validates the bearer token on every `/mcp` HTTP request before MCP dispatch and returns `401` with `{code, message, next}` when missing or invalid.
+2. `backend/mcp_server.py` registers exactly 8 tools with `@mcp.tool()` using `MCPServer` from `mcp` 2.4.0: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
+3. `AuthContext` is injected via `Annotated[AuthContext, Resolve(resolve_auth)]`, so it never appears in `inputSchema`; the user always comes from the token, and extra `user_id` arguments are ignored.
+4. Every tool calls the same `backend/commerce.py` functions as REST; `backend/guardrails.py` is the single safety layer.
+5. `backend/errors.py:ToolError` is converted into `CallToolResult(isError=True, content=[JSON], structuredContent={code, message, next})`.
+6. `backend/main.py` mounts `mcp.streamable_http_app()` at `/` (endpoint `/mcp`) and starts `mcp.session_manager.run()` in its lifespan.
+7. Files: `backend/mcp_server.py`, `backend/mcp_auth.py`, `backend/main.py`, `tests/test_mcp.py`.
+
 ## Search (Phase 2)
 
 ```mermaid
@@ -130,7 +165,7 @@ flowchart LR
 ```
 
 Step by step:
-1. `backend/main.py` (`GET /api/restaurants`, `GET /api/restaurants/{id}/menu`) calls `backend/commerce.py:search_restaurants,get_menu`; Phase 3 MCP will call the same functions. Closed restaurants (`is_open: false` or outside `open_hours` in IST) are excluded.
+1. `backend/main.py` (`GET /api/restaurants`, `GET /api/restaurants/{id}/menu`) calls `backend/commerce.py:search_restaurants,get_menu`; Phase 3 MCP calls the same functions. Closed restaurants (`is_open: false` or outside `open_hours` in IST) are excluded.
 2. `backend/eta.py` computes travel time with haversine distance at 30 km/h and adds `prep_minutes`; `is_open_in_ist` handles overnight ranges like `18:00-02:00`.
 3. `backend/sanitize.py` cleans `description` and dish names and wraps them in `<untrusted_catalog_data>...</untrusted_catalog_data>`; `get_menu` also reports `allowed_for_user` and `block_reason` from `backend/guardrails.py`.
 4. Files: `backend/commerce.py`, `backend/eta.py`, `backend/sanitize.py`, `backend/guardrails.py`, `backend/main.py`.
@@ -156,7 +191,7 @@ sequenceDiagram
 ```
 
 Step by step:
-1. `backend/guardrails.py` is the only place where safety rules live; `backend/main.py` calls it through `backend/commerce.py`, and Phase 3 MCP will call the same service.
+1. `backend/guardrails.py` is the only place where safety rules live; `backend/main.py` calls it through `backend/commerce.py`, and Phase 3 MCP calls the same service.
 2. `add_to_cart` sets the exact quantity (0 removes the dish) and rejects allergen/diet/budget/open-restaurant violations; `view_cart` always reads current prices from `dishes`.
 3. `preview_order` generates a random token bound to the user id, a SHA-256 hash of sorted cart items/prices/address, any hard budget and chat constraints, and a 10-minute expiry.
 4. For carts over ₹2,000 the preview also returns a distinct `second_confirmation_id`, and `place_order` fails with `HIGH_VALUE_CONFIRMATION_REQUIRED` without it.
@@ -222,6 +257,6 @@ flowchart LR
 
 Step by step:
 1. Every checkpoint is a function in `backend/guardrails.py` with its own pytest (`tests/test_guardrails_*.py`); no rule lives only in a prompt.
-2. `ToolError` in `backend/errors.py` is turned into `{code, message, next}` by FastAPI's exception handler and by the Phase 3 MCP wrapper.
+2. `ToolError` in `backend/errors.py` is turned into `{code, message, next}` by FastAPI's exception handler and by `backend/mcp_server.py:_call_service` for MCP tools.
 3. Injections in restaurant descriptions cannot skip any checkpoint because checkpoints read structured database fields only; see `tests/test_injection_and_isolation.py` for all 8 injected descriptions.
 4. Files: `backend/guardrails.py`, `backend/commerce.py`, `backend/errors.py`, `backend/sanitize.py`.

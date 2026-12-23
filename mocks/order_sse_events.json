@@ -1,0 +1,6 @@
+[
+  {"event": "snapshot", "data": {"id": "9ca7f929-9f19-40cd-a4df-a890c83c7721", "status": "PLACED", "restaurant_id": "R001", "total": 686, "created_at": "2026-12-22T11:57:36.740622+00:00", "items": [{"dish_id": "D0001", "name": "Mysore Masala Dosa", "unit_price": 343, "quantity": 2}], "events": [{"status": "PLACED", "note": "Order placed after preview", "at": "2026-12-22T11:57:36.740622+00:00"}]}},
+  {"event": "status", "data": {"order_id": "9ca7f929-9f19-40cd-a4df-a890c83c7721", "status": "ACCEPTED", "at": "2026-12-22T11:59:10.000000+00:00"}},
+  {"event": "status", "data": {"order_id": "9ca7f929-9f19-40cd-a4df-a890c83c7721", "status": "PREPARING", "at": "2026-12-22T12:03:00.000000+00:00"}},
+  {"event": "heartbeat", "data": {"at": "2026-12-22T12:03:15.000000+00:00"}}
+]

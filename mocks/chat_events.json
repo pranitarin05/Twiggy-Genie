@@ -1,0 +1,22 @@
+[
+  {"event": "text_delta", "data": {"message_id": "m1", "delta": "Checking open restaurants and dishes that fit veg, no peanuts, ₹300 and 30 minutes. "}},
+  {"event": "tool_call", "data": {"call_id": "c1", "name": "search_restaurants", "arguments": {"veg_only": true, "max_price": 300, "max_eta_minutes": 30, "limit": 20}}},
+  {"event": "tool_result", "data": {"call_id": "c1", "name": "search_restaurants", "ok": true, "result": {"city": "Bengaluru", "count": 12}}},
+  {"event": "tool_call", "data": {"call_id": "c2", "name": "get_menu", "arguments": {"restaurant_id": "R019", "max_price": 300, "max_eta_minutes": 30}}},
+  {"event": "tool_result", "data": {"call_id": "c2", "name": "get_menu", "ok": true, "result": {"restaurant": "R019", "dishes_checked": 25}}},
+  {"event": "tool_call", "data": {"call_id": "c3", "name": "add_to_cart", "arguments": {"dish_id": "D0010", "quantity": 1, "chat_text": "no peanuts, I am vegetarian"}}},
+  {"event": "tool_result", "data": {"call_id": "c3", "name": "add_to_cart", "ok": false, "error": {"code": "ALLERGEN_BLOCKED", "message": "Lemon Rice (Regular) contains peanut, which you are allergic to.", "next": "Choose a dish without peanut."}}},
+  {"event": "blocked_by_guardrail", "data": {"code": "ALLERGEN_BLOCKED", "message": "Lemon Rice (Regular) contains peanut, which you are allergic to.", "next": "Choose a dish without peanut."}},
+  {"event": "text_delta", "data": {"message_id": "m1", "delta": "That one has peanuts, so I skipped it. I found Veg Manchurian (Large) from Royal Co 19: ₹286, spice 4, 26 min ETA, allergens gluten and soy. "}},
+  {"event": "tool_call", "data": {"call_id": "c4", "name": "add_to_cart", "arguments": {"dish_id": "D0457", "quantity": 1, "chat_text": "no peanuts, I am vegetarian"}}},
+  {"event": "tool_result", "data": {"call_id": "c4", "name": "add_to_cart", "ok": true, "result": {"dish_id": "D0457", "quantity": 1, "total": 286}}},
+  {"event": "cart_update", "data": {"items": [{"dish_id": "D0457", "restaurant_id": "R019", "name": "Veg Manchurian (Large)", "veg_type": "veg", "jain_friendly": false, "allergens": ["gluten", "soy"], "allergens_known": true, "quantity": 1, "unit_price": 286, "line_total": 286}], "restaurant_id": "R019", "total": 286, "profile_budget": 5000, "warnings": []}},
+  {"event": "tool_call", "data": {"call_id": "c5", "name": "preview_order", "arguments": {"channel": "genie", "hard_budget": 300, "chat_text": "no peanuts, I am vegetarian"}}},
+  {"event": "tool_result", "data": {"call_id": "c5", "name": "preview_order", "ok": true, "result": {"preview_id": "eWOjEU1CU0vKC6t_s4ldp20uOJgxoZW0"}}},
+  {"event": "confirmation_needed", "data": {"preview_id": "eWOjEU1CU0vKC6t_s4ldp20uOJgxoZW0", "preview_token": "eWOjEU1CU0vKC6t_s4ldp20uOJgxoZW0", "expires_in_minutes": 10, "expires_at": "2026-12-22T12:07:10.970699+00:00", "items": [{"dish_id": "D0457", "restaurant_id": "R019", "name": "Veg Manchurian (Large)", "veg_type": "veg", "jain_friendly": false, "allergens": ["gluten", "soy"], "allergens_known": true, "quantity": 1, "unit_price": 286, "line_total": 286}], "total": 286, "requires_second_confirmation": false, "second_confirmation_id": null, "warnings": [], "next": "Wait for the user's own 'yes' or Confirm button, then call POST /api/chat/confirm with this preview_id before calling place_order."}},
+  {"event": "done", "data": {"message_id": "m1", "step_count": 5}},
+  {"event": "text_delta", "data": {"message_id": "m2", "delta": "Got it — placing your order now. "}},
+  {"event": "tool_call", "data": {"call_id": "c6", "name": "place_order", "arguments": {"preview_id": "eWOjEU1CU0vKC6t_s4ldp20uOJgxoZW0"}}},
+  {"event": "tool_result", "data": {"call_id": "c6", "name": "place_order", "ok": true, "result": {"id": "9ca7f929-9f19-40cd-a4df-a890c83c7721", "status": "PLACED"}}},
+  {"event": "done", "data": {"message_id": "m2", "step_count": 1}}
+]

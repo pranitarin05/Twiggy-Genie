@@ -18,9 +18,15 @@ Twiggy Genie is a Python FastAPI commerce backend backed by Postgres (Supabase),
 - `migrations/versions/e12672cd3909_preview_confirmation_fields.py`: preview columns for channel, hard budget, chat constraints, second confirmation token and user confirmation timestamp.
 - `tests/`: 36 pytest cases (one per guardrail plus ETA, lifecycle, isolation and all 8 injected descriptions).
 
+## Implemented in Phase 3
+- `backend/mcp_server.py`: `MCPServer` from `mcp` 2.4.0 with exactly 8 typed tools (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`), Pydantic input/output schemas, no `user_id` argument, user injected via `Resolve(resolve_auth)` from `ctx.headers`.
+- `backend/mcp_auth.py`: pure ASGI middleware validating `Authorization: Bearer <token>` on `/mcp` with structured `401` errors.
+- `backend/main.py`: mounts `mcp.streamable_http_app()` at `/` (endpoint `/mcp`) and runs `mcp.session_manager.run()` in the FastAPI lifespan.
+- `backend/errors.py:ToolError` → `CallToolResult(isError=True, content=[JSON], structuredContent={code, message, next})`.
+- `tests/test_mcp.py`: 8 real Streamable HTTP client tests (auth, schemas, guardrails, high value, Genie confirmation, isolation, injections); total suite 44 passed. Verified with MCP Inspector CLI (`tools/list`, `tools/call`).
+
 ## Planned next phases
-- Phase 3: `backend/mcp_server.py` using `MCPServer` from `mcp` 2.4.0 at `/mcp`, Streamable HTTP, bearer auth, 8 typed tools calling `backend/commerce.py` and `backend/guardrails.py` with structured `{code, message, next}` errors.
-- Phase 4: `agent/` explicit tool-calling loop (Groq/Gemini swappable via env) and Next.js + TypeScript + Tailwind UI.
+- Phase 4: `agent/` explicit tool-calling loop (Groq/Gemini swappable via env) and Next.js + TypeScript + Tailwind UI using the uploaded `frontend/` Stitch mockups.
 - Phase 5: `evals/` one-command run of all 40 intents with real metrics written to `README.md`.
 - Phases 6–7: deploy, final docs, then good-to-have and bonus features behind flags.
 
