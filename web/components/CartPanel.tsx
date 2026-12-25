@@ -1,13 +1,16 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "@/lib/api";
+import { photoFor } from "@/lib/images";
 import type { CartResponse, PreviewResponse } from "@/lib/types";
 
 export default function CartPanel({
   cart,
   onCartChange,
   onPreview,
+  onBudgetOverride,
 }: {
   cart: CartResponse | null;
   onCartChange?: (cart: CartResponse) => void;
@@ -16,11 +19,13 @@ export default function CartPanel({
 }) {
   const [localCart, setLocalCart] = useState<CartResponse | null>(cart);
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => setLocalCart(cart), [cart]);
 
   const setQuantity = async (dish_id: string, quantity: number) => {
     setError("");
+    setBusy(true);
     try {
       const updated = await api<CartResponse>("/api/cart/items", {
         method: "POST",
@@ -30,72 +35,72 @@ export default function CartPanel({
       onCartChange?.(updated);
     } catch (err) {
       setError(errorMessage(err));
+    } finally {
+      setBusy(false);
     }
   };
 
   const current = localCart;
+  const budget = current?.profile_budget ?? 0;
+  const pct = budget > 0 && current ? Math.min(100, Math.round(current.total / budget * 100)) : 0;
+  const overBudget = current ? current.total > budget : false;
+
   return (
-    <section className="card p-4">
-      <div className="mb-3 flex items-center justify-between">
-        <h2 className="font-semibold text-lg">Your cart</h2>
-        <span className="chip">Budget ₹{current?.profile_budget ?? 0}</span>
+    <aside className="card space-y-4 p-5">
+      <div className="flex items-center justify-between">
+        <h2 className="flex items-center gap-2 text-xl font-bold"><span>🛍</span> Your Cart</h2>
+        <span className="chip chip-peach">{current?.items.length ?? 0} {current?.items.length === 1 ? "item" : "items"}</span>
       </div>
-      {error && <p className="mb-3 rounded-xl bg-red-50 p-2 text-sm text-red-700">{error}</p>}
+
+      <div className="card-soft p-3">
+        <div className="flex justify-between text-xs text-[#c7cad3]">
+          <span>Meal budget</span>
+          <span className={overBudget ? "font-bold text-[#ffb896]" : ""}>₹{current?.total ?? 0} / ₹{budget}</span>
+        </div>
+        <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#121317]">
+          <div className={`h-full rounded-full ${overBudget ? "bg-[#f97316]" : "bg-[#3ba776]"}`} style={{ width: `${pct}%` }} />
+        </div>
+      </div>
+
+      {error && <p className="badge-block text-xs">{error}</p>}
+
       {!current || current.items.length === 0 ? (
-        <p className="text-sm text-[#43474f]">Your cart is empty. Browse restaurants or ask Genie.</p>
+        <div className="card-soft p-4 text-center text-sm text-[#a5a9b4]">
+          Your cart is empty. Ask Genie for a dish or browse kitchens.
+        </div>
       ) : (
-        <>
-          <ul className="space-y-2">
-            {current.items.map((item) => (
-              <li key={item.dish_id} className="flex items-center justify-between gap-2 border-b border-[#e3e2e7] pb-2 last:border-0">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">{item.name}</p>
-                  <p className="text-xs text-[#43474f]">
-                    ₹{item.unit_price} × {item.quantity}
-                    {!item.allergens_known && " · Allergens not listed"}
-                  </p>
-                </div>
-                <div className="flex items-center gap-1">
-                  <button
-                    className="btn-secondary px-2 py-1 text-xs"
-                    onClick={() => setQuantity(item.dish_id, item.quantity - 1)}
-                    aria-label="Decrease quantity"
-                  >
-                    −
-                  </button>
-                  <span className="w-5 text-center text-sm">{item.quantity}</span>
-                  <button
-                    className="btn-secondary px-2 py-1 text-xs"
-                    onClick={() => setQuantity(item.dish_id, item.quantity + 1)}
-                    aria-label="Increase quantity"
-                  >
-                    +
-                  </button>
-                  <button
-                    className="ml-1 text-xs text-red-600"
-                    onClick={() => setQuantity(item.dish_id, 0)}
-                  >
-                    Remove
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-          {current.warnings.map((w, i) => (
-            <p key={i} className="mt-2 rounded-xl bg-amber-50 p-2 text-xs text-amber-800">{w}</p>
+        <div className="space-y-2">
+          {current.items.map((item) => (
+            <div key={item.dish_id} className="card-soft flex items-center gap-3 p-2.5">
+              <img src={photoFor(item.dish_id + item.name)} alt={item.name} className="h-14 w-14 rounded-xl object-cover" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold">{item.name}</p>
+                <p className="text-xs text-[#a5a9b4]">₹{item.unit_price} each{!item.allergens_known && " · Allergens not listed"}</p>
+              </div>
+              <div className="flex items-center gap-1">
+                <button className="chip px-2" disabled={busy} onClick={() => setQuantity(item.dish_id, item.quantity - 1)}>−</button>
+                <span className="w-5 text-center text-sm">{item.quantity}</span>
+                <button className="chip px-2" disabled={busy} onClick={() => setQuantity(item.dish_id, item.quantity + 1)}>+</button>
+                <button className="ml-1 text-sm text-[#ff9aa6]" disabled={busy} onClick={() => setQuantity(item.dish_id, 0)} title="Remove">🗑</button>
+              </div>
+            </div>
           ))}
-          <div className="mt-3 flex items-center justify-between font-semibold">
-            <span>Total</span>
-            <span>₹{current.total}</span>
+          {current.warnings.map((w, i) => (
+            <p key={i} className="badge-block text-xs">{w}</p>
+          ))}
+          <div className="flex items-center justify-between border-t border-[#2e323c] pt-3 text-sm font-bold">
+            <span>Item total</span>
+            <span className="text-[#ffb896]">₹{current.total}</span>
           </div>
           {onPreview && (
-            <button className="btn-primary mt-3 w-full" onClick={() => onPreview(current)}>
-              Preview order
+            <button className="btn-primary w-full" disabled={busy} onClick={() => onPreview(current)}>
+              Review order preview →
             </button>
           )}
-          {onBudgetOverride && current.warnings.some((w) => w.includes("exceeds your profile budget")) && (
+          {onBudgetOverride && overBudget && (
             <button
-              className="btn-secondary mt-2 w-full text-xs"
+              className="btn-secondary w-full text-xs"
+              disabled={busy}
               onClick={async () => {
                 setError("");
                 try {
@@ -112,8 +117,20 @@ export default function CartPanel({
               Yes, exceed my profile budget once
             </button>
           )}
-        </>
+        </div>
       )}
-    </section>
+
+      <div className="border-t border-[#2e323c] pt-3">
+        <p className="mb-2 text-xs font-semibold text-[#a5a9b4]">Try asking Genie</p>
+        <div className="flex flex-wrap gap-1.5">
+          {["Spicy under ₹300", "Crispy dosa in 20 min", "Light jain lunch"].map((s) => (
+            <Link key={s} href={`/chat?q=${encodeURIComponent(s)}`} className="chip text-xs hover:border-[#ffb896]">{s}</Link>
+          ))}
+        </div>
+      </div>
+      <div className="card-soft border-[#5c1900] bg-[#241a12] p-3 text-xs text-[#ffd7b8]">
+        ◈ Nothing is ordered until you confirm the 10-minute Order Preview.
+      </div>
+    </aside>
   );
 }

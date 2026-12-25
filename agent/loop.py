@@ -46,7 +46,7 @@ def _compact_tool_result(name: str, result: dict[str, Any]) -> dict[str, Any]:
                 for r in result.get("restaurants", [])
             ],
         }
-    if name == "get_menu":
+    if name == "get_menu" and "restaurant" in result:
         dishes = result.get("dishes", [])
         return {
             "restaurant": {

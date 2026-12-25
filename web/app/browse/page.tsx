@@ -3,27 +3,34 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, errorMessage, getToken } from "@/lib/api";
-import type { RestaurantsResponse } from "@/lib/types";
+import { photoFor } from "@/lib/images";
+import type { ProfileOut, RestaurantsResponse } from "@/lib/types";
+
+const CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
 
 export default function BrowsePage() {
   const [data, setData] = useState<RestaurantsResponse | null>(null);
+  const [profile, setProfile] = useState<ProfileOut | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [cuisine, setCuisine] = useState("");
-  const [maxEta, setMaxEta] = useState("");
-  const [maxPrice, setMaxPrice] = useState("");
+  const [query, setQuery] = useState("");
   const [vegOnly, setVegOnly] = useState(false);
+  const [under30, setUnder30] = useState(false);
+  const [under300, setUnder300] = useState(false);
+  const [cuisine, setCuisine] = useState("");
+  const [cityOverride, setCityOverride] = useState("");
 
   const load = async () => {
     setLoading(true);
     setError("");
     try {
-      const params = new URLSearchParams();
+      const params = new URLSearchParams({ limit: "24" });
+      if (query.trim()) params.set("query", query.trim());
       if (cuisine) params.set("cuisine", cuisine);
-      if (maxEta) params.set("max_eta_minutes", maxEta);
-      if (maxPrice) params.set("max_price", maxPrice);
       if (vegOnly) params.set("veg_only", "true");
-      params.set("limit", "24");
+      if (under30) params.set("max_eta_minutes", "30");
+      if (under300) params.set("max_price", "300");
+      if (cityOverride) params.set("city", cityOverride);
       setData(await api<RestaurantsResponse>(`/api/restaurants?${params}`));
     } catch (err) {
       setError(errorMessage(err));
@@ -33,78 +40,136 @@ export default function BrowsePage() {
   };
 
   useEffect(() => {
-    if (!getToken()) return;
+    if (!getToken()) {
+      setLoading(false);
+      return;
+    }
+    api<ProfileOut>("/api/profile").then(setProfile).catch((err) => setError(errorMessage(err)));
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const clear = () => {
+    setQuery(""); setCuisine(""); setVegOnly(false); setUnder30(false); setUnder300(false);
+    setTimeout(load, 0);
+  };
+
+  const switchCity = async (city: string) => {
+    setCityOverride(city);
+    try {
+      await api("/api/profile", { method: "PATCH", body: JSON.stringify({ city }) });
+      const p = await api<ProfileOut>("/api/profile");
+      setProfile(p);
+    } catch { /* keep override for this view */ }
+    setTimeout(load, 0);
+  };
+
+  const city = cityOverride || profile?.city || "your city";
+  const ist = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: true }).format(new Date());
+
   return (
-    <div className="space-y-4">
-      <h1 className="text-2xl font-bold">Browse restaurants</h1>
-      <div className="card flex flex-wrap items-end gap-3 p-4 text-sm">
-        <label>
-          Cuisine
-          <select
-            className="ml-2 rounded-xl border border-[#e3e2e7] p-2"
-            value={cuisine}
-            onChange={(e) => setCuisine(e.target.value)}
-          >
-            <option value="">All</option>
-            {["South Indian", "Chinese", "Biryani", "Street Food", "Healthy", "Desserts", "North Indian", "Seafood"].map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Max ETA (min)
-          <input
-            type="number"
-            min={1}
-            className="ml-2 w-20 rounded-xl border border-[#e3e2e7] p-2"
-            value={maxEta}
-            onChange={(e) => setMaxEta(e.target.value)}
-          />
-        </label>
-        <label>
-          Max dish ₹
-          <input
-            type="number"
-            min={1}
-            className="ml-2 w-24 rounded-xl border border-[#e3e2e7] p-2"
-            value={maxPrice}
-            onChange={(e) => setMaxPrice(e.target.value)}
-          />
-        </label>
-        <label className="flex items-center gap-2">
-          <input type="checkbox" checked={vegOnly} onChange={(e) => setVegOnly(e.target.checked)} />
-          Pure Veg
-        </label>
-        <button className="btn-primary" onClick={load}>Apply filters</button>
+    <div className="space-y-6 py-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-extrabold md:text-4xl">
+            Browse restaurants in <span className="text-[#ffb896]">{city}</span>
+          </h1>
+          <p className="mt-1 text-sm text-[#a5a9b4]">
+            Filtered for {profile?.diet ?? "your diet"}{profile?.allergens.length ? ` · No ${profile.allergens.join(", ")}` : ""} · IST {ist}
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <span className="chip chip-blue">Ready</span>
+          <span className="chip">{loading ? "Loading…" : "Loaded"}</span>
+          <span className="chip">{data?.restaurants.length ?? 0} open</span>
+        </div>
       </div>
-      {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-      {loading ? (
-        <p className="text-sm text-[#43474f]">Loading kitchens…</p>
-      ) : !data || data.restaurants.length === 0 ? (
-        <p className="card p-5 text-sm text-[#43474f]">No restaurants match your filters.</p>
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+
+      <div className="card flex flex-wrap items-center gap-3 p-4">
+        <input
+          className="input max-w-xs flex-1"
+          placeholder="Search restaurants, dishes, or cuisines..."
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && load()}
+        />
+        <select className="input max-w-[180px]" value={cuisine} onChange={(e) => setCuisine(e.target.value)}>
+          <option value="">All cuisines</option>
+          {["South Indian", "Chinese", "Biryani", "Street Food", "Healthy", "Desserts", "North Indian", "Seafood"].map((c) => (
+            <option key={c}>{c}</option>
+          ))}
+        </select>
+        <button className={vegOnly ? "chip chip-peach" : "chip"} onClick={() => setVegOnly((v) => !v)}>Pure Veg</button>
+        <button className={under30 ? "chip chip-peach" : "chip"} onClick={() => setUnder30((v) => !v)}>Under 30 min</button>
+        <button className={under300 ? "chip chip-peach" : "chip"} onClick={() => setUnder300((v) => !v)}>Under ₹300</button>
+        <button className="btn-blue text-xs" onClick={load}>Apply filters</button>
+        <button className="text-xs text-[#a5a9b4] underline" onClick={clear}>Clear filters</button>
+      </div>
+
+      {!getToken() && (
+        <div className="card p-6 text-center">
+          <p className="text-lg font-semibold">Log in to see kitchens near you</p>
+          <p className="mt-1 text-sm text-[#a5a9b4]">Your diet, allergens and city decide which dishes are safe.</p>
+          <Link href="/" className="btn-primary mt-4 inline-block">Sign up / Use a test token →</Link>
+        </div>
+      )}
+      {error && <p className="badge-block text-sm">{error}</p>}
+
+      {getToken() && loading && <p className="text-sm text-[#a5a9b4]">Checking live kitchen availability in IST…</p>}
+
+      {getToken() && !loading && data && data.restaurants.length === 0 && (
+        <div className="card p-6">
+          <p className="text-lg font-semibold text-[#ffb896]">No open kitchens in {city} right now</p>
+          <p className="mt-1 text-sm text-[#a5a9b4]">
+            Most kitchens here are open 10:00–23:00 IST (now {ist}). We never show closed restaurants as open.
+            Try a city with late-night kitchens (18:00–02:00 IST) or clear your filters.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {["Mumbai", "Hyderabad", "Chennai"].map((c) => (
+              <button key={c} className="btn-secondary text-xs" onClick={() => switchCity(c)}>Switch to {c}</button>
+            ))}
+            <button className="text-xs text-[#ffb896] underline" onClick={clear}>Clear filters</button>
+            <Link href="/chat" className="btn-primary text-xs">Ask Genie</Link>
+          </div>
+        </div>
+      )}
+
+      {getToken() && !loading && data && data.restaurants.length > 0 && (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {data.restaurants.map((r) => (
-            <Link key={r.id} href={`/restaurants/${r.id}`} className="card block p-4 hover:border-[#f97316]">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-semibold">{r.name}</h2>
-                <span className="chip">★ {r.rating}</span>
+            <Link key={r.id} href={`/restaurants/${r.id}`} className="card group overflow-hidden transition hover:border-[#ffb896]">
+              <div className="relative h-40 overflow-hidden">
+                <img src={photoFor(r.id + r.name)} alt={r.name} className="h-full w-full object-cover transition group-hover:scale-105" />
+                <span className="chip chip-mint absolute left-2 top-2">Pure Veg · Jain</span>
               </div>
-              <p className="mt-1 text-xs text-[#43474f]">{r.cuisine} · {r.city} · {r.open_hours}</p>
-              <div className="mt-3 flex gap-2 text-xs">
-                <span className="chip">From ₹{r.min_price}</span>
-                <span className="chip">{r.min_eta_minutes} min</span>
-                <span className="chip">Band {r.price_band}</span>
+              <div className="space-y-1 p-3">
+                <h2 className="font-bold">{r.name}</h2>
+                <p className="text-xs text-[#a5a9b4]">{r.cuisine} · {r.city}</p>
+                <div className="flex items-center justify-between border-t border-[#2e323c] pt-2 text-xs text-[#ffb896]">
+                  <span>{r.min_eta_minutes} min · From ₹{r.min_price}</span>
+                  <span>★ {r.rating}</span>
+                </div>
+                <p className="untrusted mt-2 line-clamp-2">{r.description}</p>
               </div>
-              <p className="untrusted mt-3">{r.description}</p>
             </Link>
           ))}
         </div>
       )}
+
+      <div className="grid gap-3 md:grid-cols-3">
+        <div className="card flex items-center gap-3 p-4">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-[#c25a12] text-xl">✦</span>
+          <div><p className="text-sm font-bold">Genie Shortcut</p><p className="text-xs text-[#a5a9b4]">Spicy under ₹300 in 30 min</p></div>
+        </div>
+        <div className="card flex items-center gap-3 p-4">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#d7f7e4] text-xl">🛡</span>
+          <div><p className="text-sm font-bold">Active Guardrail</p><p className="text-xs text-[#a5a9b4]">Unsafe dishes flagged on every menu</p></div>
+        </div>
+        <div className="card flex items-center gap-3 p-4">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#c25a12] text-xl">⚡</span>
+          <div><p className="text-sm font-bold">Fast Dispatch</p><p className="text-xs text-[#a5a9b4]">Live ETA from distance + prep time</p></div>
+        </div>
+      </div>
     </div>
   );
 }

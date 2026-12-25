@@ -263,3 +263,14 @@ Why: Real end-to-end numbers with no fake results; the shortlist reduces LLM cal
 How it is implemented (files): `evals/run_evals.py`, `evals/summarize.py`, `evals/failures.md`, `evals/results/`, `agent/plan.py`, `agent/loop.py`.
 Trade-off: Groq free tier (100 requests/day per model) prevents a single-model rerun of all 40 intents on one day; reported numbers are honestly mixed across `gpt-oss-20b` and `gpt-oss-120b`. The deterministic fallback acts only when the LLM returns no tool calls and the request is unambiguous.
 How to test: `py -3.11 -m evals.run_evals` (40 intents) or `--start 13 --limit 28 --append ...`, then `py -3.11 -m evals.summarize`.
+
+## D-025: Stitch-matched dark UI, local food photos and closed-hours clarity
+Date: 2026-12-25
+Status: Accepted
+Problem: The first Next.js UI was light and minimal, had no Home/landing page, used no dish photos, showed a bare "no restaurants" message when all kitchens in a city were closed by IST opening hours, and displayed raw model errors.
+Options considered: Keep the minimal UI and defer polish to Phase 6; rebuild all screens now to match the uploaded Stitch `frontend/` designs.
+Chosen: Rebuild `web/` with the Stitch dark charcoal + radial-gradient theme, a real Home/landing page with signup/test-token card, photo restaurant and dish cards, a two-column Chat + live cart panel, Safe/Blocked menu columns, budget progress bar, and local food photos cropped from the Stitch `screen.png` assets (`web/public/images/`). Added explicit closed-hours messaging with quick city switching (Mumbai/Hyderabad/Chennai have 18:00–02:00 kitchens), friendly `LLM_ERROR`/auth cards with Retry, and `Clear filters`. Default `GROQ_MODEL` is now `openai/gpt-oss-20b` (faster, cheaper, separate free-tier quota) while still overridable by env.
+Why: Matches the user's design files, makes every state understandable, and never fakes open kitchens when IST hours say they are closed.
+How it is implemented (files): `web/app/**`, `web/components/**`, `web/lib/images.ts`, `web/public/images/*`, `backend/config.py`.
+Trade-off: Local food photos are cropped from the provided Stitch screenshots (low resolution but authentic to the design); no external image hotlinks. Groq free-tier daily quotas can still cause `LLM_ERROR` until reset or a Developer plan.
+How to test: `cd web && npm run typecheck && npm run build`, open `http://localhost:3000`, sign in with a test token (choose Mumbai after 23:00 IST), send "Something spicy under ₹300 in 30 minutes, no peanuts, I am vegetarian".

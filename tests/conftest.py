@@ -5,6 +5,8 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
@@ -34,6 +36,11 @@ from backend.seed import seed_database
 
 @pytest.fixture(scope="session", autouse=True)
 def setup_database():
+    import backend.eta
+
+    backend.eta.OPEN_HOURS_NOW_OVERRIDE = datetime(
+        2026, 12, 22, 12, 0, tzinfo=ZoneInfo("Asia/Kolkata")
+    )
     for attempt in range(3):
         try:
             command.upgrade(Config("alembic.ini"), "head")

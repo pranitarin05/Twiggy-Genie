@@ -8,6 +8,7 @@ from backend.config import get_settings
 from backend.models import Dish, Restaurant
 
 IST = ZoneInfo("Asia/Kolkata")
+OPEN_HOURS_NOW_OVERRIDE: datetime | None = None
 
 
 def haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
@@ -38,7 +39,7 @@ def dish_eta_minutes(dish: Dish, restaurant: Restaurant, lat: float, lng: float)
 def is_open_in_ist(restaurant: Restaurant, now: datetime | None = None) -> bool:
     if not restaurant.is_open:
         return False
-    now_ist = (now or datetime.now(IST)).astimezone(IST)
+    now_ist = (now or OPEN_HOURS_NOW_OVERRIDE or datetime.now(IST)).astimezone(IST)
     current = now_ist.time().replace(tzinfo=None)
     try:
         open_text, close_text = restaurant.open_hours.split("-", 1)

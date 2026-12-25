@@ -8,7 +8,7 @@ Shapes come from the real code in `backend/` and the live FastAPI OpenAPI schema
 - **PLANNED** — in `AGENTS.md` but not coded yet (Phase 5 evals, Phase 6 deploy, Phase 7 good-to-have/bonus). Do not treat these as working.
 - **MISSING** — the UI needs it, but it is not in the current plan. These need a decision from you before the UI can rely on them.
 
-**Important:** the Next.js UI in `web/` is built and wired to the backend. Chat streaming events in section 4 are live; the `done` event also carries optional `usage`, `latency_ms` and `order` fields.
+**Important:** the Next.js UI in `web/` is built and wired to the backend, styled to match the Stitch screens in `frontend/` (dark theme, Home/landing page, local food photos in `web/public/images/`). Chat streaming events in section 4 are live; the `done` event also carries optional `usage`, `latency_ms` and `order` fields. Browse explains IST closed hours instead of showing a bare empty state.
 
 **Golden rules**
 1. The frontend only displays and sends. Allergen, diet, budget and confirmation checks live in `backend/guardrails.py`.

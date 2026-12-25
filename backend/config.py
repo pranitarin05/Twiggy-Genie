@@ -46,7 +46,7 @@ class Settings:
     groq_api_key: str = ""
     gemini_api_key: str = ""
     llm_provider: str = "groq"
-    groq_model: str = "openai/gpt-oss-120b"
+    groq_model: str = "openai/gpt-oss-20b"
     gemini_model: str = "gemini-3.6-flash"
     llm_max_steps: int = 12
     llm_retries: int = 3
@@ -74,7 +74,7 @@ class Settings:
             or os.environ.get("gemini_api_key")
             or env.get("gemini_api_key", ""),
             llm_provider=os.environ.get("LLM_PROVIDER") or env.get("LLM_PROVIDER", "groq"),
-            groq_model=os.environ.get("GROQ_MODEL") or env.get("GROQ_MODEL", "openai/gpt-oss-120b"),
+            groq_model=os.environ.get("GROQ_MODEL") or env.get("GROQ_MODEL", "openai/gpt-oss-20b"),
             gemini_model=os.environ.get("GEMINI_MODEL") or env.get("GEMINI_MODEL", "gemini-3.6-flash"),
             llm_max_steps=int(os.environ.get("LLM_MAX_STEPS") or env.get("LLM_MAX_STEPS", "12")),
             llm_retries=int(os.environ.get("LLM_RETRIES") or env.get("LLM_RETRIES", "3")),

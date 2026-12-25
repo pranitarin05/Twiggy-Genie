@@ -90,7 +90,9 @@ npm run dev
 ```
 Open `http://localhost:3000`. The UI reads `NEXT_PUBLIC_API_BASE_URL` (default `http://127.0.0.1:8000`) and stores the bearer token in `localStorage` under `twiggy_token`. CORS allows `http://localhost:3000` and `http://127.0.0.1:3000` by default; set `CORS_ORIGINS` to change it. Verify with `npm run typecheck && npm run build`.
 
-**Agent env vars (in `.env.txt`):** `LLM_PROVIDER=groq|gemini`, `GROQ_MODEL` (default `openai/gpt-oss-120b`), `GEMINI_API_KEY` + `GEMINI_MODEL` (default `gemini-3.6-flash`), `LLM_MAX_STEPS` (12), `LLM_RETRIES` (3), `MCP_SERVER_URL` (default `http://127.0.0.1:8000/mcp`).
+The UI matches the Stitch designs in `frontend/` (dark theme, Home/landing page with signup and test-token button, food photos cropped from the design assets, two-column Chat + live cart, photo restaurant cards, Safe/Blocked menu columns). When all kitchens in a city are closed by IST hours, Browse explains the hours and offers a quick switch to Mumbai/Hyderabad/Chennai (18:00–02:00 kitchens) — closed restaurants are never shown as open.
+
+**Agent env vars (in `.env.txt`):** `LLM_PROVIDER=groq|gemini`, `GROQ_MODEL` (default `openai/gpt-oss-20b`), `GEMINI_API_KEY` + `GEMINI_MODEL` (default `gemini-3.6-flash`), `LLM_MAX_STEPS` (12), `LLM_RETRIES` (3), `MCP_SERVER_URL` (default `http://127.0.0.1:8000/mcp`).
 
 ## Eval results (Phase 5)
 One command runs all 40 sample intents end to end (starts its own uvicorn on port 8769, creates a fresh eval user per intent, streams chat, confirms with the user's "yes", handles the >₹2,000 second step, checks every `expect` constraint against Postgres):
