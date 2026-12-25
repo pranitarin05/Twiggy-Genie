@@ -9,4 +9,5 @@ node_modules/
 .next/
 *.egg-info/
 *.tsbuildinfo
+web/AGENTS.md
 .DS_Store
