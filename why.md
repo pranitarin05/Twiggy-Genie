@@ -92,7 +92,16 @@ Which requirement or points it covers: Next.js + TypeScript + Tailwind, CORS for
 How it works in 3 lines: `web/` uses Next.js 16.5.3, React 19.3.1 and Tailwind 4.3.5 with pinned versions and calls `/api/*` using the bearer token in `localStorage`. `backend/main.py` allows the dev browser origins via `CORSMiddleware`.
 What would go wrong without it: The browser would block cross-origin API calls and the mockups would have no data.
 
+## Phase 5 features
+
+### One-command evals with real numbers
+What it does: Runs all 40 sample intents end to end and reports task success, constraint violations, average tool calls, latency and cost, plus a failure log.
+Why we are adding it: We must prove the system handles the sample requests correctly and safely, including the hard ones, with real numbers rather than guesses.
+Which requirement or points it covers: M6 evals, rate-limit retries, failure log.
+How it works in 3 lines: `evals/run_evals.py` creates a fresh user per intent, streams Genie chat and confirms like a user, then checks every `expect` rule against Postgres. `evals/summarize.py` merges partial runs and `evals/failures.md` records real failures and fixes.
+What would go wrong without it: We could not tell whether constraint failures came from the agent, the guardrails or the prompt.
+
 ## Short answers to key questions
 - **Why does the confirmation id live in code (not in the prompt)?** Because `preview_order` creates a random token stored in `order_previews` and bound to a SHA-256 hash of the user, cart items, prices and address, expiring in 10 minutes. A model or injected restaurant text cannot invent that token or forge the hash, and `place_order` checks it in `backend/guardrails.py:check_preview_for_place` before creating an order.
 - **How does the agent decide to ask or act?** In Phase 4 the explicit loop in `agent/loop.py` asks exactly one question only when the missing detail would change what gets ordered (for example "make it two" with an empty cart); otherwise it acts and states its assumption. All safety decisions still come from `backend/guardrails.py`.
-- **One eval failure and what we changed:** Evals are Phase 5; the first eval failure log will be recorded there with real numbers and the fix. Two implementation issues we hit and fixed in Phases 1–2: seeding with per-row `session.merge` exceeded 120 seconds (now bulk insert of missing IDs in `backend/seed.py`), and the hosted Supabase pooler occasionally closes the initial connection (session test setup in `tests/conftest.py` now retries up to 3 times).
+- **One eval failure and what we changed:** In the first real eval run (`run_34d0541f.json`), intents 1 and 5 failed with a Groq 400: `_simplify_schema` had removed `anyOf` nullable types for Groq while the model still sent `city: null`. We kept the provider-native MCP schema for Groq and applied simplification only to Gemini (`agent/loop.py`, `agent/llm.py`); the 400 disappeared in the next run. A second real failure was over-clarification (asking for city/diet/budget that were already in the DB profile), fixed by injecting the authoritative profile into the system prompt. Full details in `evals/failures.md`.

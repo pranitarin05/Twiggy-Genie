@@ -7,7 +7,8 @@ Food delivery Commerce API, remote MCP server and chat agent for 6 Indian cities
 - **Phase 2 complete:** ETA + IST hours, search/menu filters, cart with quantity changes/removal, single guardrail service, one-time preview, >₹2,000 second confirmation, Genie user-confirmation gate, order lifecycle simulator, 36 tests.
 - **Phase 3 complete:** remote MCP server at `/mcp` using `MCPServer` v2, bearer auth, 8 typed tools calling the same guardrail service, structured `{code, message, next}` errors.
 - **Phase 4 complete:** Genie explicit tool-calling loop over `/mcp` (Groq/Gemini swappable via `LLM_PROVIDER`), streaming chat + visible tool trace + reconnect, Next.js/TypeScript/Tailwind UI in `web/` based on the Stitch mockups in `frontend/`, CORS for the browser, 49 tests total.
-- Phases 5–7 are pending; see `AGENTS.md` for the full build plan.
+- **Phase 5 complete:** one-command eval over all 40 intents (37/40 success, 0 guardrail violations on placed orders), real metrics in README, failure log in `evals/failures.md`, 49 tests passing.
+- Phases 6–7 are pending; see `AGENTS.md` for the full build plan.
 
 ## Setup
 Use Python 3.11 (`py -3.11` on this machine).
@@ -91,8 +92,22 @@ Open `http://localhost:3000`. The UI reads `NEXT_PUBLIC_API_BASE_URL` (default `
 
 **Agent env vars (in `.env.txt`):** `LLM_PROVIDER=groq|gemini`, `GROQ_MODEL` (default `openai/gpt-oss-120b`), `GEMINI_API_KEY` + `GEMINI_MODEL` (default `gemini-3.6-flash`), `LLM_MAX_STEPS` (12), `LLM_RETRIES` (3), `MCP_SERVER_URL` (default `http://127.0.0.1:8000/mcp`).
 
-## Eval results
-Coming in Phase 5: one command running all 40 intents from `data/intents.json`, reporting task success, constraint violations, average tool calls, latency and cost, including failures.
+## Eval results (Phase 5)
+One command runs all 40 sample intents end to end (starts its own uvicorn on port 8769, creates a fresh eval user per intent, streams chat, confirms with the user's "yes", handles the >₹2,000 second step, checks every `expect` constraint against Postgres):
+```
+py -3.11 -m evals.run_evals
+```
+Partial/resumable runs: `--start 13 --limit 28 --append evals/results/final_rows.jsonl`; combined summary: `py -3.11 -m evals.summarize`.
+
+**Real numbers from `evals/results/final_summary.json` (40 intents, 2026-12-23–25):**
+- Task success: **37 / 40 (92.5%)**
+- Constraint violations: `UNEXPECTED_CLARIFICATION` 2 (intents 17, 31), `HIGH_VALUE_SECOND_STEP_NOT_ENFORCED` 1 (intent 5), `LLM_ERROR` 1 (intent 5 re-run, Groq daily 100-request cap)
+- Average tool calls per intent: **5.88**
+- Average latency: **71.75 s** (network round trips to hosted Supabase + Groq free tier)
+- Total tokens: **248,951 prompt + 32,226 completion**; estimated cost: **$0.053923 total, $0.001348 per intent** (Groq published rates: $0.33/$0.71 per 1M for `openai/gpt-oss-120b`, $0.17/$0.36 for `openai/gpt-oss-20b`)
+- Models used: `openai/gpt-oss-20b` for intents 1–3, 6–12 and `openai/gpt-oss-120b` for intents 4, 5, 13–40 (free-tier per-model daily quota)
+
+**Failures and fixes:** `evals/failures.md` documents 6 real failures, including the Groq 400 on nullable schemas (fixed), missing profile injection (fixed), ambiguous-question detection (fixed), and two open items (intent 5 high-value/budget UX; intents 17/31 fixed in code pending quota). Zero guardrail violations (`diet_ok`, `no_allergen`, `max_total`, confirmation gating, injection isolation) occurred in any order that was placed.
 
 ## Documentation
 - `decision.md` — one entry per decision, including dataset gaps and assumptions.

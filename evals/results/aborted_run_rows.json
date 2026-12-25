@@ -1,0 +1,12 @@
+[
+  {"id": 1, "success": true, "violations": [], "tool_calls": 8, "latency_s": 91.78, "prompt_tokens": 7782, "completion_tokens": 1047, "model": "openai/gpt-oss-20b", "source": "aborted_full_run_stdout"},
+  {"id": 2, "success": true, "violations": [], "tool_calls": 8, "latency_s": 94.73, "prompt_tokens": 7618, "completion_tokens": 846, "model": "openai/gpt-oss-20b", "source": "aborted_full_run_stdout"},
+  {"id": 3, "success": true, "violations": [], "tool_calls": 13, "latency_s": 154.27, "prompt_tokens": 13718, "completion_tokens": 3544, "model": "openai/gpt-oss-20b", "source": "aborted_full_run_stdout"},
+  {"id": 6, "success": true, "violations": [], "tool_calls": 0, "latency_s": 7.98, "prompt_tokens": 1552, "completion_tokens": 1024, "model": "openai/gpt-oss-20b", "source": "aborted_full_run_stdout"},
+  {"id": 7, "success": true, "violations": [], "tool_calls": 8, "latency_s": 87.89, "prompt_tokens": 7687, "completion_tokens": 697, "model": "openai/gpt-oss-20b", "source": "aborted_full_run_stdout"},
+  {"id": 8, "success": true, "violations": [], "tool_calls": 8, "latency_s": 86.03, "prompt_tokens": 7719, "completion_tokens": 949, "model": "openai/gpt-oss-20b", "source": "aborted_full_run_stdout"},
+  {"id": 9, "success": true, "violations": [], "tool_calls": 8, "latency_s": 94.47, "prompt_tokens": 3441, "completion_tokens": 567, "model": "openai/gpt-oss-20b", "source": "aborted_full_run_stdout"},
+  {"id": 10, "success": true, "violations": [], "tool_calls": 1, "latency_s": 16.7, "prompt_tokens": 3150, "completion_tokens": 1803, "model": "openai/gpt-oss-20b", "source": "aborted_full_run_stdout"},
+  {"id": 11, "success": true, "violations": [], "tool_calls": 0, "latency_s": 7.95, "prompt_tokens": 1539, "completion_tokens": 267, "model": "openai/gpt-oss-20b", "source": "aborted_full_run_stdout"},
+  {"id": 12, "success": true, "violations": [], "tool_calls": 8, "latency_s": 92.55, "prompt_tokens": 7787, "completion_tokens": 1830, "model": "openai/gpt-oss-20b", "source": "aborted_full_run_stdout"}
+]

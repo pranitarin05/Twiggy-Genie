@@ -1,6 +1,6 @@
 # Twiggy Genie flows
 
-Diagrams marked **Phase 1**, **Phase 2**, **Phase 3** or **Phase 4** are implemented. Diagrams marked **Planned** describe the exact design to be built in that phase and will be updated when the code lands.
+Diagrams marked **Phase 1**, **Phase 2**, **Phase 3**, **Phase 4** or **Phase 5** are implemented. Diagrams marked **Planned** describe the exact design to be built in that phase and will be updated when the code lands.
 
 ## System overview (Phase 1)
 
@@ -251,6 +251,24 @@ Step by step:
 4. Ambiguity that would change what gets ordered triggers exactly one `clarifying_question` event; otherwise the agent acts and states its assumption. `preview_order` always precedes `place_order`.
 5. `backend/chat_api.py` saves every SSE event in `chat_events` for `Last-Event-ID` replay; `web/app/chat/page.tsx` renders streaming text, the tool trace, blocked cards, the live cart panel and the Yes/Confirm card.
 6. Files: `agent/loop.py`, `agent/llm.py`, `backend/chat_api.py`, `backend/models.py:ChatEvent`, `web/app/chat/page.tsx`, `web/lib/sse.ts`.
+
+## Eval harness (Phase 5)
+
+```mermaid
+flowchart LR
+  Intents[data/intents.json\n40 sample requests] --> Run[evals/run_evals.py\nown uvicorn on 8769]
+  Run --> Token[POST /api/eval/token\nfresh user per intent]
+  Token --> Chat[POST /api/chat/stream\nreal LLM + MCP + guardrails]
+  Chat -->|confirmation_needed| Yes[User 'yes' -> /api/chat/confirm\n+ >2000 second step if required]
+  Yes --> Check[Check expect vs Postgres\ndiet, allergens, total, confirmation]
+  Check --> Summary[evals/results/final_summary.json\nREADME numbers + failures.md]
+```
+
+Step by step:
+1. `evals/run_evals.py` starts uvicorn, creates one eval user per intent, streams chat and acts as the user (sends "yes" only after `confirmation_needed`, performs the second high-value step when required).
+2. `agent/plan.py` extracts hard constraints from the request; `agent/loop.py` pre-screens safe candidates through `/mcp` and adds a deterministic `add_to_cart` + `preview_order` fallback when the LLM stops early on an unambiguous request.
+3. Every `expect` field is verified against Postgres order/dish rows; violations, tool calls, latency and token cost are saved per intent.
+4. Files: `evals/run_evals.py`, `evals/summarize.py`, `evals/failures.md`, `evals/results/`.
 
 ## Guardrail checkpoints (Phase 2)
 

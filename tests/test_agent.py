@@ -208,7 +208,7 @@ def test_cors_preflight(client):
 
 def test_llm_provider_selection_simplify_and_retries(monkeypatch):
     assert _simplify_schema({"anyOf": [{"type": "string"}, {"type": "null"}], "default": None}) == {
-        "type": "string", "default": None
+        "type": "string"
     }
 
     class FakeResponse:

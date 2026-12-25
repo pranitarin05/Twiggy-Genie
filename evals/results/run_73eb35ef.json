@@ -1,0 +1,38 @@
+{
+  "run_id": "73eb35ef",
+  "model": "openai/gpt-oss-120b",
+  "provider": "groq",
+  "intents": 1,
+  "task_success": 1,
+  "task_success_rate": 1.0,
+  "constraint_violations": {},
+  "avg_tool_calls": 0,
+  "avg_latency_s": 12.84,
+  "total_prompt_tokens": 1545,
+  "total_completion_tokens": 172,
+  "total_cost_usd": 0.000325,
+  "avg_cost_usd": 0.000325,
+  "pricing": {
+    "input_usd_per_1m": 0.33,
+    "output_usd_per_1m": 0.71
+  },
+  "results": [
+    {
+      "id": 4,
+      "model": "openai/gpt-oss-120b",
+      "text": "something nice",
+      "success": true,
+      "violations": [],
+      "tool_calls": 0,
+      "latency_s": 12.84,
+      "prompt_tokens": 1545,
+      "completion_tokens": 172,
+      "cost_usd": 0.000325,
+      "order_total": null,
+      "event_names": [
+        "clarifying_question",
+        "done"
+      ]
+    }
+  ]
+}

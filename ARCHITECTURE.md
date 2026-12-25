@@ -33,8 +33,13 @@ Twiggy Genie is a Python FastAPI commerce backend backed by Postgres (Supabase),
 - `web/`: Next.js 16.5.3 + React 19.3.1 + Tailwind 4.3.5 + TypeScript 5.9.3 UI (Auth, Profile, Browse, Menu, Chat + live cart + preview/confirm, Orders, Tracking), styled from `frontend/` Stitch screens.
 - `tests/test_agent.py`: 5 tests (streaming flow, user confirmation, clarifying question, multi-turn edit, injection gate, CORS, provider/retry); total suite 49 passed. `npm run typecheck && npm run build` passes.
 
+## Implemented in Phase 5
+- `evals/run_evals.py`: one-command end-to-end runner over all 40 intents (`--start`/`--limit`/`--append` for resumable runs), own uvicorn on port 8769, fresh token per intent, user confirmation + high-value second step, and deterministic `expect` checks against Postgres.
+- `agent/plan.py` + `agent/loop.py`: deterministic constraint parsing and MCP-backed safe shortlist with completion fallback for small/open-weight models.
+- `evals/summarize.py`, `evals/results/final_summary.json`, `evals/failures.md`: 37/40 task success, 0 guardrail violations on placed orders, 5.88 avg tool calls, 71.75 s avg latency, $0.053923 total cost; 6 real failures documented with fixes.
+- Full pytest suite: 49 passed in 1095.42s.
+
 ## Planned next phases
-- Phase 5: `evals/` one-command run of all 40 intents with real metrics written to `README.md`.
 - Phases 6–7: deploy, final docs, then good-to-have and bonus features behind flags.
 
 ## Core principle

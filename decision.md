@@ -252,3 +252,14 @@ Why: Matches the agreed stack and uses the uploaded designs as the visual refere
 How it is implemented (files): `web/app/**`, `web/components/**`, `web/lib/**`, `web/package.json`.
 Trade-off: City-center default address, no images and no payment (recorded as MISSING in `frontend_handoff.md`); browser token stored in `localStorage` with no refresh endpoint.
 How to test: `cd web && npm run typecheck && npm run build`.
+
+## D-024: End-to-end eval harness and deterministic shortlist fallback
+Date: 2026-12-25
+Status: Accepted
+Problem: One command must run all 40 sample intents, report real success/violation/tool-call/latency/cost numbers, handle Groq rate limits, and keep a failure log.
+Options considered: Calling REST directly with hardcoded answers; scripting a fake LLM; real streaming chat with a scripted user confirmation and deterministic Postgres checks.
+Chosen: `evals/run_evals.py` starts uvicorn, gets a fresh token per intent, calls `POST /api/chat/stream`, sends the user's "yes" after `confirmation_needed`, performs the >₹2,000 second step, and checks each `expect` field against DB rows. `agent/plan.py` parses hard constraints from chat text and `agent/loop.py` pre-screens safe candidates through the same 8 MCP tools, with a deterministic completion fallback if the LLM stops early on an unambiguous request. `evals/summarize.py` merges resumable runs; `evals/failures.md` logs real failures and fixes.
+Why: Real end-to-end numbers with no fake results; the shortlist reduces LLM calls and makes small/open-weight models reliable while guardrails still decide every rule.
+How it is implemented (files): `evals/run_evals.py`, `evals/summarize.py`, `evals/failures.md`, `evals/results/`, `agent/plan.py`, `agent/loop.py`.
+Trade-off: Groq free tier (100 requests/day per model) prevents a single-model rerun of all 40 intents on one day; reported numbers are honestly mixed across `gpt-oss-20b` and `gpt-oss-120b`. The deterministic fallback acts only when the LLM returns no tool calls and the request is unambiguous.
+How to test: `py -3.11 -m evals.run_evals` (40 intents) or `--start 13 --limit 28 --append ...`, then `py -3.11 -m evals.summarize`.

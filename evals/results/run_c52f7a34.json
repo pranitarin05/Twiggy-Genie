@@ -1,0 +1,54 @@
+{
+  "run_id": "c52f7a34",
+  "model": "openai/gpt-oss-120b",
+  "provider": "groq",
+  "intents": 1,
+  "task_success": 0,
+  "task_success_rate": 0.0,
+  "constraint_violations": {
+    "LLM_ERROR": 1
+  },
+  "avg_tool_calls": 6,
+  "avg_latency_s": 74.03,
+  "total_prompt_tokens": 0,
+  "total_completion_tokens": 0,
+  "total_cost_usd": 0.0,
+  "avg_cost_usd": 0.0,
+  "pricing": {
+    "input_usd_per_1m": 0.33,
+    "output_usd_per_1m": 0.71
+  },
+  "results": [
+    {
+      "id": 31,
+      "model": "openai/gpt-oss-120b",
+      "text": "chinese food, I am allergic to soy",
+      "success": false,
+      "violations": [
+        "LLM_ERROR"
+      ],
+      "tool_calls": 6,
+      "latency_s": 74.03,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0.0,
+      "order_total": null,
+      "event_names": [
+        "tool_call",
+        "tool_result",
+        "tool_call",
+        "tool_result",
+        "tool_call",
+        "tool_result",
+        "tool_call",
+        "tool_result",
+        "tool_call",
+        "tool_result",
+        "tool_call",
+        "tool_result",
+        "error",
+        "done"
+      ]
+    }
+  ]
+}

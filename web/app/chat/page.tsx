@@ -282,7 +282,14 @@ export default function ChatPage() {
           </button>
         </form>
       </div>
-      <CartPanel cart={cart} onCartChange={setCart} />
+      <CartPanel
+        cart={cart}
+        onCartChange={setCart}
+        onBudgetOverride={(p) => {
+          setPreview(p);
+          setSecondStep(false);
+        }}
+      />
     </div>
   );
 }

@@ -1,0 +1,118 @@
+{
+  "run_id": "34d0541f",
+  "model": "openai/gpt-oss-120b",
+  "provider": "groq",
+  "intents": 5,
+  "task_success": 1,
+  "task_success_rate": 0.2,
+  "constraint_violations": {
+    "LLM_ERROR": 2,
+    "NO_PREVIEW": 2,
+    "UNEXPECTED_CLARIFICATION": 2,
+    "HIGH_VALUE_SECOND_STEP_NOT_ENFORCED": 1
+  },
+  "avg_tool_calls": 0.2,
+  "avg_latency_s": 8.37,
+  "total_prompt_tokens": 4734,
+  "total_completion_tokens": 776,
+  "total_cost_usd": 0.002113,
+  "avg_cost_usd": 0.000423,
+  "pricing": {
+    "input_usd_per_1m": 0.33,
+    "output_usd_per_1m": 0.71
+  },
+  "results": [
+    {
+      "id": 1,
+      "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+      "success": false,
+      "violations": [
+        "LLM_ERROR",
+        "NO_PREVIEW"
+      ],
+      "tool_calls": 0,
+      "latency_s": 9.7,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0.0,
+      "order_total": null,
+      "event_names": [
+        "error",
+        "done"
+      ]
+    },
+    {
+      "id": 2,
+      "text": "get me a light jain lunch",
+      "success": false,
+      "violations": [
+        "NO_PREVIEW",
+        "UNEXPECTED_CLARIFICATION"
+      ],
+      "tool_calls": 0,
+      "latency_s": 6.3,
+      "prompt_tokens": 1172,
+      "completion_tokens": 219,
+      "cost_usd": 0.000542,
+      "order_total": null,
+      "event_names": [
+        "clarifying_question",
+        "done"
+      ]
+    },
+    {
+      "id": 3,
+      "text": "I want prawn curry",
+      "success": false,
+      "violations": [
+        "UNEXPECTED_CLARIFICATION"
+      ],
+      "tool_calls": 1,
+      "latency_s": 12.97,
+      "prompt_tokens": 2395,
+      "completion_tokens": 446,
+      "cost_usd": 0.001107,
+      "order_total": null,
+      "event_names": [
+        "tool_call",
+        "clarifying_question",
+        "done"
+      ]
+    },
+    {
+      "id": 4,
+      "text": "something nice",
+      "success": true,
+      "violations": [],
+      "tool_calls": 0,
+      "latency_s": 6.41,
+      "prompt_tokens": 1167,
+      "completion_tokens": 111,
+      "cost_usd": 0.000464,
+      "order_total": null,
+      "event_names": [
+        "clarifying_question",
+        "done"
+      ]
+    },
+    {
+      "id": 5,
+      "text": "order 10 paneer biryanis for the office",
+      "success": false,
+      "violations": [
+        "HIGH_VALUE_SECOND_STEP_NOT_ENFORCED",
+        "LLM_ERROR"
+      ],
+      "tool_calls": 0,
+      "latency_s": 6.45,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0.0,
+      "order_total": null,
+      "event_names": [
+        "error",
+        "done"
+      ]
+    }
+  ]
+}

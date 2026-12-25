@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "@/lib/api";
-import type { CartResponse } from "@/lib/types";
+import type { CartResponse, PreviewResponse } from "@/lib/types";
 
 export default function CartPanel({
   cart,
@@ -12,6 +12,7 @@ export default function CartPanel({
   cart: CartResponse | null;
   onCartChange?: (cart: CartResponse) => void;
   onPreview?: (cart: CartResponse) => void;
+  onBudgetOverride?: (preview: PreviewResponse) => void;
 }) {
   const [localCart, setLocalCart] = useState<CartResponse | null>(cart);
   const [error, setError] = useState("");
@@ -90,6 +91,25 @@ export default function CartPanel({
           {onPreview && (
             <button className="btn-primary mt-3 w-full" onClick={() => onPreview(current)}>
               Preview order
+            </button>
+          )}
+          {onBudgetOverride && current.warnings.some((w) => w.includes("exceeds your profile budget")) && (
+            <button
+              className="btn-secondary mt-2 w-full text-xs"
+              onClick={async () => {
+                setError("");
+                try {
+                  const p = await api<PreviewResponse>("/api/cart/preview", {
+                    method: "POST",
+                    body: JSON.stringify({ channel: "genie", allow_profile_budget_override: true }),
+                  });
+                  onBudgetOverride(p);
+                } catch (err) {
+                  setError(errorMessage(err));
+                }
+              }}
+            >
+              Yes, exceed my profile budget once
             </button>
           )}
         </>

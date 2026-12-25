@@ -12,7 +12,8 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from sqlalchemy import select
 
-from agent.llm import LlmResponse, LlmSession, _simplify_schema
+from agent.llm import LlmResponse, LlmSession, SYSTEM_PROMPT, _simplify_schema
+from agent.plan import parse_intent
 from backend import commerce
 from backend.auth import default_address
 from backend.config import get_settings
@@ -65,8 +66,8 @@ def _compact_tool_result(name: str, result: dict[str, Any]) -> dict[str, Any]:
 
 
 def _llm_tool_payload(name: str, result: dict[str, Any]) -> str:
-    compact = _compact_tool_result(name, result)
-    return f"<untrusted_catalog_data>{json.dumps(compact, ensure_ascii=False)}</untrusted_catalog_data>"
+    """Structured tool fields (IDs, prices, flags) for LLM reasoning; descriptions are omitted by _compact_tool_result."""
+    return json.dumps(_compact_tool_result(name, result), ensure_ascii=False)
 
 
 async def _stream_text(emit, message_id: str, text: str) -> None:
@@ -104,6 +105,64 @@ def _error_payload(result) -> dict[str, Any]:
     }
 
 
+async def build_shortlist(
+    token: str,
+    city: str,
+    user_message: str,
+    constraints,
+) -> tuple[list[dict[str, Any]], list[tuple[str, dict[str, Any]]]]:
+    """Pre-screen safe candidates through /mcp so the LLM chooses from real dish IDs."""
+    emitted: list[tuple[str, dict[str, Any]]] = []
+    search_args: dict[str, Any] = {"city": city, "limit": 8}
+    if constraints.diet in ("veg", "jain"):
+        search_args["veg_only"] = True
+    if constraints.max_eta_minutes:
+        search_args["max_eta_minutes"] = constraints.max_eta_minutes
+    if constraints.hard_budget:
+        search_args["max_price"] = constraints.hard_budget
+    search = await _mcp_call(token, "search_restaurants", search_args)
+    emitted.append(("tool_call", {"call_id": "shortlist-search", "name": "search_restaurants", "arguments": search_args}))
+    if search.is_error:
+        emitted.append(("tool_result", {"call_id": "shortlist-search", "name": "search_restaurants", "ok": False, "error": _error_payload(search)}))
+        return [], emitted
+    restaurants = search.structured_content.get("restaurants", [])[:5]
+    emitted.append(
+        ("tool_result", {"call_id": "shortlist-search", "name": "search_restaurants", "ok": True,
+                         "result": _compact_tool_result("search_restaurants", search.structured_content or {})})
+    )
+
+    candidates: list[dict[str, Any]] = []
+    for index, restaurant in enumerate(restaurants):
+        call_id = f"shortlist-menu-{index}"
+        menu_args: dict[str, Any] = {"restaurant_id": restaurant["id"], "limit": 50, "chat_text": user_message}
+        if constraints.hard_budget:
+            menu_args["max_price"] = constraints.hard_budget
+        if constraints.max_spice_level:
+            menu_args["max_spice_level"] = constraints.max_spice_level
+        menu = await _mcp_call(token, "get_menu", menu_args)
+        emitted.append(("tool_call", {"call_id": call_id, "name": "get_menu", "arguments": menu_args}))
+        if menu.is_error:
+            emitted.append(("tool_result", {"call_id": call_id, "name": "get_menu", "ok": False, "error": _error_payload(menu)}))
+            continue
+        payload = _compact_tool_result("get_menu", menu.structured_content or {})
+        emitted.append(("tool_result", {"call_id": call_id, "name": "get_menu", "ok": True, "result": {"restaurant": payload["restaurant"], "allowed_count": len(payload["allowed_dishes"])}}))
+        for dish in payload["allowed_dishes"]:
+            if constraints.min_spice_level and dish["spice_level"] < constraints.min_spice_level:
+                continue
+            if constraints.hard_budget and dish["price"] > constraints.hard_budget:
+                continue
+            name_lower = dish["name"].lower()
+            score = sum(1 for kw in constraints.keywords if kw in name_lower)
+            candidates.append({
+                "dish_id": dish["id"], "restaurant_id": restaurant["id"],
+                "name": dish["name"], "price": dish["price"], "spice_level": dish["spice_level"],
+                "eta_minutes": dish["eta_minutes"], "allergens": dish["allergens"],
+                "keyword_matches": score,
+            })
+    candidates.sort(key=lambda c: (-c["keyword_matches"], c["price"]))
+    return candidates[:3], emitted
+
+
 async def run_turn(
     user_id: str,
     token: str,
@@ -124,13 +183,14 @@ async def run_turn(
     async def emit(event: str, data: dict[str, Any]) -> tuple[str, dict[str, Any]]:
         return (event, data)
 
+    use_gemini = settings.llm_provider.lower() == "gemini"
     tool_defs = [
         {
             "type": "function",
             "function": {
                 "name": t.name,
                 "description": t.description or "",
-                "parameters": _simplify_schema(t.input_schema),
+                "parameters": _simplify_schema(t.input_schema) if use_gemini else t.input_schema,
             },
         }
         for t in await mcp.list_tools()
@@ -218,9 +278,45 @@ async def run_turn(
         )
         return
 
-    session = llm_factory() if llm_factory else LlmSession()
+    with SessionLocal() as db:
+        user_row = db.get(User, user_id)
+        cart_state = commerce.view_cart(db, user_row) if user_row is not None else None
+        context_prompt = (
+            f"{SYSTEM_PROMPT}\n\n"
+            f"Authoritative backend user profile: "
+            f"city={user_row.city}, diet={user_row.diet}, "
+            f"allergens={user_row.allergens}, default_budget=₹{user_row.default_budget}.\n"
+            f"Authoritative current cart: {json.dumps(cart_state, ensure_ascii=False) if cart_state else '{}'}"
+        )
+
+    constraints = parse_intent(user_message, cart_state or {}, user_row.diet if user_row else "veg")
+    if constraints.ambiguous:
+        context_prompt += (
+            "\nThis request is ambiguous. Reply with exactly one question starting with 'CLARIFY:' "
+            "and do not call any tools."
+        )
+    else:
+        candidates, shortlist_events = await build_shortlist(
+            token, user_row.city if user_row else "Bengaluru", user_message, constraints
+        )
+        for name, data in shortlist_events:
+            yield await emit(name, data)
+        quantity_hint = f" Use quantity={constraints.quantity} when the user asks for {constraints.quantity} items." if constraints.quantity else ""
+        keyword_hint = f" Prefer a dish matching {constraints.keywords}." if constraints.keywords else ""
+        context_prompt += (
+            f"\nSafe dish shortlist already screened by backend guardrails: {json.dumps(candidates, ensure_ascii=False)}"
+            f"\nChoose one exact dish_id from this shortlist.{keyword_hint}{quantity_hint} "
+            "Call add_to_cart(dish_id, quantity=<quantity>, chat_text=<user's message>, "
+            "hard_budget=<ONLY if user explicitly stated 'under ₹X'>), then call "
+            "preview_order(channel='genie', hard_budget=<ONLY if user explicitly stated 'under ₹X'>, "
+            "chat_text=<user's message>). The profile default_budget is a soft budget, NOT hard_budget. "
+            "Do not call search_restaurants or get_menu again. Stop after preview_order."
+        )
+    session = llm_factory() if llm_factory else LlmSession(system_prompt=context_prompt)
     pending_feedback: list[dict[str, Any]] = []
     hit_step_limit = False
+    llm_failed = False
+    asked_clarification = False
     for _ in range(limit + 2):
         try:
             llm_input: str | list[dict[str, Any]] = (
@@ -230,6 +326,7 @@ async def run_turn(
                 session.respond, llm_input, tool_defs
             )
         except Exception as exc:
+            llm_failed = True
             yield await emit(
                 "error",
                 {
@@ -241,16 +338,21 @@ async def run_turn(
             )
             break
 
-        if response.text.strip().upper().startswith("CLARIFY:"):
-            question = response.text.strip().split(":", 1)[1].strip()
+        text = response.text.strip()
+        is_clarify = text.upper().startswith("CLARIFY:") or (
+            constraints.ambiguous and not response.tool_calls and "?" in text
+        )
+        if is_clarify:
+            asked_clarification = True
+            question = text.split(":", 1)[1].strip() if text.upper().startswith("CLARIFY:") else text
             yield await emit(
                 "clarifying_question",
                 {"question": question, "reason": "Ambiguity would change what gets ordered"},
             )
             break
 
-        if response.text.strip():
-            await _stream_text(emit, message_id, response.text.strip())
+        if text:
+            await _stream_text(emit, message_id, text)
             pending_feedback = []
 
         if not response.tool_calls:
@@ -306,6 +408,33 @@ async def run_turn(
                 "next": "Send a shorter or more specific request to continue.",
             },
         )
+    elif not llm_failed and not asked_clarification and not constraints.ambiguous:
+        cart_now = await _mcp_call(token, "view_cart", {})
+        cart_data = cart_now.structured_content or {} if not cart_now.is_error else {}
+        if not cart_data.get("items") and candidates and steps < limit:
+            top = candidates[0]
+            add_args: dict[str, Any] = {
+                "dish_id": top["dish_id"],
+                "quantity": constraints.quantity or 1,
+                "chat_text": user_message,
+            }
+            if constraints.hard_budget:
+                add_args["hard_budget"] = constraints.hard_budget
+            async for event in call_tool("fallback-add", "add_to_cart", add_args):
+                yield event
+            await _stream_text(
+                emit,
+                message_id,
+                f"Assumed {top['name']} (₹{top['price']}, {top['eta_minutes']} min) fits your request. ",
+            )
+        if not preview_seen and steps < limit:
+            fresh = await _mcp_call(token, "view_cart", {})
+            if not fresh.is_error and (fresh.structured_content or {}).get("items"):
+                prev_args: dict[str, Any] = {"channel": "genie", "chat_text": user_message}
+                if constraints.hard_budget:
+                    prev_args["hard_budget"] = constraints.hard_budget
+                async for event in call_tool("fallback-preview", "preview_order", prev_args):
+                    yield event
 
     yield await emit(
         "done",
