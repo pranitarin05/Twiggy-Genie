@@ -285,3 +285,14 @@ Why: Same safety guarantees and same 8 MCP tools as external clients, roughly 2�
 How it is implemented (files): `agent/loop.py`, `web/app/chat/page.tsx`, `web/lib/types.ts`, `frontend_handoff.md`.
 Trade-off: Uses `Context._request_context` of pinned `mcp==2.4.0` to carry the bearer header; hosted Supabase round trips still dominate latency (~3s per DB-backed tool call).
 How to test: live `POST /api/chat/stream` with "Get me a light jain lunch" shows `text_delta` progress + result, `confirmation_needed`, friendly `tool_call` labels; `py -3.11 -m pytest -q -k agent` → 5 passed.
+
+## D-027: Graceful closed-hours cities and "Opening soon" catalog
+Date: 2026-12-26
+Status: Accepted
+Problem: Between 23:00 and 10:00 IST every `10:00–23:00` kitchen in Bengaluru, Delhi and Pune is legitimately closed, so Browse showed an empty state and Genie lectured via tool calls without giving a useful answer.
+Options considered: Ignore `open_hours` (would weaken the IST guardrail and a passing test); fake open kitchens (forbidden); show closed cities clearly and offer real alternatives.
+Chosen: `search_restaurants` gains optional `show_upcoming: bool = False` (REST and MCP): when no open kitchens exist in a city, the UI can fetch `is_open: true` kitchens to show "Opening soon at 10:00 IST" photo cards plus one-click switches to Mumbai/Hyderabad/Chennai (18:00–02:00 IST). Genie detects the all-closed city in one check and replies with plain text (current IST, reopen time, late-night city options) instead of tool spam. The demo "Use a test token" button picks a currently open city by IST. No closed restaurant can ever take an order.
+Why: Honest to the dataset and AGENTS ("closed restaurants cannot take orders (use IST)"), while giving the customer a clear next step at any hour.
+How it is implemented (files): `backend/commerce.py`, `backend/main.py`, `backend/mcp_server.py`, `agent/loop.py`, `web/app/browse/page.tsx`, `web/app/page.tsx`, `frontend_handoff.md`.
+Trade-off: Users in Bengaluru between 23:00 and 10:00 IST still cannot order locally until 10:00; they can switch city or wait.
+How to test: `GET /api/restaurants?show_upcoming=true` after 23:00 IST for Bengaluru; `POST /api/chat/stream` with a Bengaluru token returns a plain closed-hours answer with zero `error` events; full customer journey in Mumbai has zero errors; 49 pytest cases pass.

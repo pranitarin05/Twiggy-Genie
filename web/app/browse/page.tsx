@@ -10,6 +10,7 @@ const CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
 
 export default function BrowsePage() {
   const [data, setData] = useState<RestaurantsResponse | null>(null);
+  const [upcoming, setUpcoming] = useState<RestaurantsResponse | null>(null);
   const [profile, setProfile] = useState<ProfileOut | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -31,7 +32,15 @@ export default function BrowsePage() {
       if (under30) params.set("max_eta_minutes", "30");
       if (under300) params.set("max_price", "300");
       if (cityOverride) params.set("city", cityOverride);
-      setData(await api<RestaurantsResponse>(`/api/restaurants?${params}`));
+      const result = await api<RestaurantsResponse>(`/api/restaurants?${params}`);
+      setData(result);
+      if (result.restaurants.length === 0) {
+        const upcomingParams = new URLSearchParams({ limit: "8", show_upcoming: "true" });
+        if (cityOverride) upcomingParams.set("city", cityOverride);
+        setUpcoming(await api<RestaurantsResponse>(`/api/restaurants?${upcomingParams}`));
+      } else {
+        setUpcoming(null);
+      }
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -118,19 +127,43 @@ export default function BrowsePage() {
       {getToken() && loading && <p className="text-sm text-[#a5a9b4]">Checking live kitchen availability in IST…</p>}
 
       {getToken() && !loading && data && data.restaurants.length === 0 && (
-        <div className="card p-6">
-          <p className="text-lg font-semibold text-[#ffb896]">No open kitchens in {city} right now</p>
-          <p className="mt-1 text-sm text-[#a5a9b4]">
-            Most kitchens here are open 10:00–23:00 IST (now {ist}). We never show closed restaurants as open.
-            Try a city with late-night kitchens (18:00–02:00 IST) or clear your filters.
-          </p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            {["Mumbai", "Hyderabad", "Chennai"].map((c) => (
-              <button key={c} className="btn-secondary text-xs" onClick={() => switchCity(c)}>Switch to {c}</button>
-            ))}
-            <button className="text-xs text-[#ffb896] underline" onClick={clear}>Clear filters</button>
-            <Link href="/chat" className="btn-primary text-xs">Ask Genie</Link>
+        <div className="space-y-4">
+          <div className="card p-5">
+            <p className="text-lg font-semibold text-[#ffb896]">Kitchens in {city} are closed right now ({ist} IST)</p>
+            <p className="mt-1 text-sm text-[#a5a9b4]">
+              We never show closed kitchens as open. Below are Bengaluru kitchens opening soon — or switch to a city
+              with late-night service (18:00–02:00 IST).
+            </p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {["Mumbai", "Hyderabad", "Chennai"].map((c) => (
+                <button key={c} className="btn-primary text-xs" onClick={() => switchCity(c)}>Switch to {c} (open now)</button>
+              ))}
+              <button className="text-xs text-[#ffb896] underline" onClick={clear}>Clear filters</button>
+              <Link href="/chat" className="btn-secondary text-xs">Ask Genie</Link>
+            </div>
           </div>
+          {upcoming && upcoming.restaurants.length > 0 && (
+            <div>
+              <h2 className="mb-3 text-lg font-bold">Opening soon in {city}</h2>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {upcoming.restaurants.map((r) => (
+                  <div key={r.id} className="card overflow-hidden opacity-90">
+                    <div className="relative h-36 overflow-hidden">
+                      <img src={photoFor(r.id + r.name)} alt={r.name} className="h-full w-full object-cover" />
+                      <span className="chip chip-peach absolute left-2 top-2">Opens {r.open_hours.split("-")[0]} IST</span>
+                    </div>
+                    <div className="space-y-1 p-3">
+                      <p className="font-bold">{r.name}</p>
+                      <p className="text-xs text-[#a5a9b4]">{r.cuisine} · {r.city}</p>
+                      <div className="flex justify-between border-t border-[#2e323c] pt-2 text-xs text-[#ffb896]">
+                        <span>From ₹{r.min_price}</span><span>★ {r.rating}</span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

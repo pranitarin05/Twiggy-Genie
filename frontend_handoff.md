@@ -222,7 +222,7 @@ Base URL (local): `http://127.0.0.1:8000`. All examples use real seed data (`R00
 
 ### `GET /api/restaurants`
 - **Auth:** Bearer. **Status:** **BUILT**.
-- **Query params:** `city`, `cuisine`, `veg_only` (bool), `min_rating` (float), `max_eta_minutes` (int), `max_price` (int), `price_band` (int 1–3), `query` (string), `limit` (int 1–50, default 20). City defaults to profile city. Only open restaurants in IST are returned.
+- **Query params:** `city`, `cuisine`, `veg_only` (bool), `min_rating` (float), `max_eta_minutes` (int), `max_price` (int), `price_band` (int 1–3), `query` (string), `limit` (int 1–50, default 20), `show_upcoming` (bool, default false). City defaults to profile city. Only open restaurants in IST are returned; when none are open and `show_upcoming=true`, returns `is_open: true` kitchens that are currently outside their `open_hours` so the UI can show "Opening soon" cards (they still cannot take orders).
 - **Success 200** (`RestaurantsResponse`):
 ```json
 {

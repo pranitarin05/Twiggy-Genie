@@ -5,8 +5,10 @@ import json
 import time
 import uuid
 from collections.abc import AsyncGenerator
+from datetime import datetime
 from types import SimpleNamespace
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from mcp.server.mcpserver import Context
 from sqlalchemy import select
@@ -324,6 +326,33 @@ async def _run_turn(
         )
 
     constraints = parse_intent(user_message, cart_state or {}, user_row.diet if user_row else "veg")
+    profile_city = user_row.city if user_row else "Bengaluru"
+    open_check = await mcp.call_tool("search_restaurants", {"city": profile_city, "limit": 1}, context)
+    if not open_check.is_error and not (open_check.structured_content or {}).get("restaurants"):
+        upcoming = await mcp.call_tool(
+            "search_restaurants", {"city": profile_city, "limit": 1, "show_upcoming": True}, context
+        )
+        first = ((upcoming.structured_content or {}).get("restaurants") or [{}])[0]
+        opens_at = (first.get("open_hours") or "10:00-23:00").split("-", 1)[0]
+        now_ist = datetime.now(ZoneInfo("Asia/Kolkata")).strftime("%H:%M")
+        message = (
+            f"All kitchens in {profile_city} are closed right now ({now_ist} IST; they reopen at "
+            f"{opens_at} IST), so I can't place an order safely. Switch to Mumbai, Hyderabad or "
+            f"Chennai for late-night kitchens (18:00–02:00 IST), or ask me again after {opens_at}."
+        )
+        async for event in _stream_text(message_id, message):
+            yield event
+        yield await emit(
+            "done",
+            {
+                "message_id": message_id,
+                "step_count": 0,
+                "usage": {"prompt_tokens": 0, "completion_tokens": 0},
+                "latency_ms": int((time.monotonic() - started) * 1000),
+            },
+        )
+        return
+
     if constraints.ambiguous:
         context_prompt += (
             "\nThis request is ambiguous. Reply with exactly one question starting with 'CLARIFY:' "

@@ -270,6 +270,7 @@ def list_restaurants(
     price_band: int | None = None,
     query: str | None = None,
     limit: int = 20,
+    show_upcoming: bool = False,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
@@ -285,6 +286,7 @@ def list_restaurants(
         price_band=price_band,
         query=query,
         limit=limit,
+        show_upcoming=show_upcoming,
     )
 
 

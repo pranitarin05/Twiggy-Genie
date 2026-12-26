@@ -144,6 +144,7 @@ def search_restaurants(
     price_band: int | None = None,
     query: str | None = None,
     limit: int = 20,
+    show_upcoming: bool = False,
 ) -> dict:
     target_city = city or user.city
     address = _address(db, user)
@@ -160,7 +161,9 @@ def search_restaurants(
     restaurants = db.scalars(stmt).all()
     open_restaurants = [r for r in restaurants if is_open_in_ist(r)]
     if not open_restaurants:
-        return {"restaurants": [], "city": target_city}
+        if not show_upcoming:
+            return {"restaurants": [], "city": target_city}
+        open_restaurants = restaurants
 
     dishes = db.scalars(
         select(Dish).where(Dish.restaurant_id.in_([r.id for r in open_restaurants]))

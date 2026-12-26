@@ -109,6 +109,8 @@ Partial/resumable runs: `--start 13 --limit 28 --append evals/results/final_rows
 - Total tokens: **248,951 prompt + 32,226 completion**; estimated cost: **$0.053923 total, $0.001348 per intent** (Groq published rates: $0.33/$0.71 per 1M for `openai/gpt-oss-120b`, $0.17/$0.36 for `openai/gpt-oss-20b`)
 - Models used: `openai/gpt-oss-20b` for intents 1–3, 6–12 and `openai/gpt-oss-120b` for intents 4, 5, 13–40 (free-tier per-model daily quota)
 
+**Closed-hours behaviour:** kitchens with `open_hours: 10:00-23:00` are genuinely closed after 23:00 IST (we never show them as open or take orders). Browse then shows "Opening soon" kitchens plus one-click switches to Mumbai/Hyderabad/Chennai (`18:00-02:00` kitchens), and Genie replies with the current IST time, reopen time and late-night options instead of an error. The demo test-token button chooses a currently open city automatically.
+
 **Failures and fixes:** `evals/failures.md` documents 6 real failures, including the Groq 400 on nullable schemas (fixed), missing profile injection (fixed), ambiguous-question detection (fixed), and two open items (intent 5 high-value/budget UX; intents 17/31 fixed in code pending quota). Zero guardrail violations (`diet_ok`, `no_allergen`, `max_total`, confirmation gating, injection isolation) occurred in any order that was placed.
 
 ## Documentation

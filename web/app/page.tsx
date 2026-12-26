@@ -11,6 +11,17 @@ const DIETS: Diet[] = ["veg", "jain", "eggetarian", "nonveg"];
 const ALLERGENS = ["dairy", "gluten", "soy", "peanut", "tree_nut", "egg", "shellfish"];
 const CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
 
+function liveCity(): string {
+  const hour = Number(
+    new Intl.DateTimeFormat("en-IN", {
+      timeZone: "Asia/Kolkata",
+      hour: "2-digit",
+      hour12: false,
+    }).format(new Date())
+  );
+  return hour >= 10 && hour < 23 ? "Bengaluru" : "Mumbai";
+}
+
 export default function HomePage() {
   const router = useRouter();
   const [loggedIn, setLoggedIn] = useState(false);
@@ -21,7 +32,7 @@ export default function HomePage() {
   const [name, setName] = useState("");
   const [diet, setDiet] = useState<Diet>("veg");
   const [allergens, setAllergens] = useState<string[]>([]);
-  const [city, setCity] = useState("Bengaluru");
+  const [city, setCity] = useState(liveCity);
   const [budget, setBudget] = useState(1000);
   const [addressLine, setAddressLine] = useState("");
   const [error, setError] = useState("");
@@ -65,7 +76,7 @@ export default function HomePage() {
     try {
       const res = await api<{ token: string }>("/api/eval/token", {
         method: "POST",
-        body: JSON.stringify({ diet, allergens, city, budget }),
+        body: JSON.stringify({ diet, allergens, city: liveCity(), budget }),
       });
       setToken(res.token);
       router.push("/chat");

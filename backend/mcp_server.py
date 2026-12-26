@@ -205,6 +205,7 @@ def search_restaurants(
     price_band: int | None = None,
     query: str | None = None,
     limit: Annotated[int, Field(ge=1, le=50)] = 20,
+    show_upcoming: bool = False,
 ) -> SearchRestaurantsOutput:
     """Search open restaurants in the user's city by cuisine, veg, rating, ETA, price and name."""
     return _call_service(
@@ -219,6 +220,7 @@ def search_restaurants(
         price_band=price_band,
         query=query,
         limit=limit,
+        show_upcoming=show_upcoming,
     )
 
 
