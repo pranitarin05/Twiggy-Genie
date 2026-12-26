@@ -869,7 +869,7 @@ export interface OrdersResponse {
 // BUILT (Phase 4) — chat streaming events; done also carries optional usage, latency_ms and order.
 export type ChatEvent =
   | { event: "text_delta"; data: { message_id: string; delta: string } }
-  | { event: "tool_call"; data: { call_id: string; name: string; arguments: Record<string, unknown> } }
+  | { event: "tool_call"; data: { call_id: string; name: string; arguments: Record<string, unknown>; label?: string } }
   | { event: "tool_result"; data: { call_id: string; name: string; ok: boolean; result?: unknown; error?: ApiError } }
   | { event: "cart_update"; data: CartResponse }
   | { event: "clarifying_question"; data: { question: string; reason: string } }

@@ -11,6 +11,7 @@ import type { ApiError, CartResponse, ChatEvent, OrderOut, PreviewResponse, Prof
 type TraceItem = {
   call_id: string;
   name: string;
+  label?: string;
   arguments?: Record<string, unknown>;
   ok?: boolean;
   error?: ApiError;
@@ -64,7 +65,7 @@ export default function ChatPage() {
         break;
       }
       case "tool_call":
-        setTrace((prev) => [...prev, { call_id: ev.data.call_id, name: ev.data.name, arguments: ev.data.arguments }]);
+        setTrace((prev) => [...prev, { call_id: ev.data.call_id, name: ev.data.name, label: ev.data.label, arguments: ev.data.arguments }]);
         break;
       case "tool_result":
         setTrace((prev) => prev.map((item) => item.call_id === ev.data.call_id ? { ...item, ok: ev.data.ok, error: ev.data.error } : item));
@@ -174,7 +175,7 @@ export default function ChatPage() {
             <p className="mt-0.5 text-xs text-[#ffb896]">{filterLine}</p>
           </div>
           <div className="flex gap-1.5">
-            <span className="chip chip-blue">{busy ? "Working…" : "Ready"}</span>
+            <span className="chip chip-blue">{busy ? "Finding safe dishes…" : "Ready"}</span>
             {error && <span className="chip chip-red">Error</span>}
           </div>
         </div>
@@ -233,13 +234,20 @@ export default function ChatPage() {
           </div>
 
           {trace.length > 0 && (
-            <details className="card-soft p-4" open>
-              <summary className="cursor-pointer text-sm font-semibold">What I am doing ({trace.length} tool calls)</summary>
+            <details className="card-soft px-4 py-2.5">
+              <summary className="cursor-pointer text-xs text-[#a5a9b4]">
+                How Genie checked your order ({trace.length} steps) — click for details
+              </summary>
               <ul className="mt-2 space-y-1 text-xs">
                 {trace.map((t) => (
                   <li key={t.call_id} className={t.ok === false ? "text-[#ff9aa6]" : "text-[#b7c4d6]"}>
-                    {t.ok === undefined ? "◎" : t.ok ? "✓" : "✗"} <span className="font-mono">{t.name}</span>{" "}
-                    <span className="text-[#8e93a0]">{JSON.stringify(t.arguments ?? {})}</span>
+                    {t.ok === undefined ? "◎" : t.ok ? "✓" : "✗"} {t.label ?? t.name}
+                    <span className="ml-2 text-[10px] text-[#7b808c]">
+                      <details className="inline">
+                        <summary className="cursor-pointer">details</summary>
+                        <span className="font-mono">{t.name}({JSON.stringify(t.arguments ?? {})})</span>
+                      </details>
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -260,17 +268,20 @@ export default function ChatPage() {
           {preview && (
             <div className="card-soft border-[#c25a12] bg-[#241a12] p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-bold">Order preview · ₹{preview.total}</h2>
+                <h2 className="text-lg font-bold text-[#ffb896]">Safe pick for you · ₹{preview.total}</h2>
                 <span className="chip chip-peach">Expires in {preview.expires_in_minutes} min</span>
               </div>
-              <p className="mt-1 text-xs text-[#c7cad3]">Nothing is ordered until you explicitly say yes.</p>
+              <p className="mt-1 text-xs text-[#c7cad3]">Screened for your diet, allergens and budget. Nothing is ordered until you say yes.</p>
               <div className="mt-3 space-y-2">
                 {preview.items.map((item) => (
-                  <div key={item.dish_id} className="flex items-center gap-3 rounded-xl bg-[#181a1f] p-2">
-                    <img src={photoFor(item.dish_id + item.name)} alt={item.name} className="h-12 w-14 rounded-lg object-cover" />
+                  <div key={item.dish_id} className="flex items-center gap-3 rounded-xl bg-[#181a1f] p-2.5">
+                    <img src={photoFor(item.dish_id + item.name)} alt={item.name} className="h-16 w-20 rounded-lg object-cover" />
                     <div className="flex-1 text-sm">
-                      <p className="font-semibold">{item.quantity} × {item.name}</p>
-                      <p className="text-xs text-[#a5a9b4]">₹{item.line_total}</p>
+                      <p className="font-bold">{item.quantity} × {item.name}</p>
+                      <p className="text-xs text-[#a5a9b4]">
+                        {item.veg_type} · {item.allergens_known ? (item.allergens.join(", ") || "no listed allergens") : "allergens not listed"}
+                      </p>
+                      <p className="mt-0.5 text-sm font-bold text-[#ffb896]">₹{item.line_total}</p>
                     </div>
                   </div>
                 ))}

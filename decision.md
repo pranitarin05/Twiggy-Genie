@@ -274,3 +274,14 @@ Why: Matches the user's design files, makes every state understandable, and neve
 How it is implemented (files): `web/app/**`, `web/components/**`, `web/lib/images.ts`, `web/public/images/*`, `backend/config.py`.
 Trade-off: Local food photos are cropped from the provided Stitch screenshots (low resolution but authentic to the design); no external image hotlinks. Groq free-tier daily quotas can still cause `LLM_ERROR` until reset or a Developer plan.
 How to test: `cd web && npm run typecheck && npm run build`, open `http://localhost:3000`, sign in with a test token (choose Mumbai after 23:00 IST), send "Something spicy under ₹300 in 30 minutes, no peanuts, I am vegetarian".
+
+## D-026: Fast, result-first Genie chat
+Date: 2026-12-26
+Status: Accepted
+Problem: Chat showed raw tool arguments and no clear answer while taking 40–50 seconds (5 localhost HTTP MCP sessions + an extra `view_cart` + 4 menu scans).
+Options considered: Keep HTTP MCP per call; call the exact `MCPServer` tool registry in-process with a bearer-bearing `Context`; bypass MCP entirely.
+Chosen: `_local_mcp_context(token)` in `agent/loop.py` calls `mcp.call_tool(name, args, context)` directly on the same `MCPServer` from `backend/mcp_server.py` (same `Resolve(resolve_auth)`, same guardrails, same typed outputs) without the localhost HTTP/session handshake. Shortlist scans at most 2 restaurants and stops after 2 candidates; `add_to_cart` / `view_cart` results emit `cart_update` directly without another call. The loop emits short `text_delta` progress and an explicit result sentence ("Found 1 × Millet Khichdi (Combo) — ₹270 total. Please confirm below to order."), plus a `label` on each `tool_call`. The UI collapses the raw tool trace behind friendly step labels and renders a photo "Safe pick for you" confirm card.
+Why: Same safety guarantees and same 8 MCP tools as external clients, roughly 2× faster, and the user sees the actual dish and total instead of backend JSON.
+How it is implemented (files): `agent/loop.py`, `web/app/chat/page.tsx`, `web/lib/types.ts`, `frontend_handoff.md`.
+Trade-off: Uses `Context._request_context` of pinned `mcp==2.4.0` to carry the bearer header; hosted Supabase round trips still dominate latency (~3s per DB-backed tool call).
+How to test: live `POST /api/chat/stream` with "Get me a light jain lunch" shows `text_delta` progress + result, `confirmation_needed`, friendly `tool_call` labels; `py -3.11 -m pytest -q -k agent` → 5 passed.

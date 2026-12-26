@@ -5,11 +5,10 @@ import json
 import time
 import uuid
 from collections.abc import AsyncGenerator
+from types import SimpleNamespace
 from typing import Any
 
-import httpx2
-from mcp import Client
-from mcp.client.streamable_http import streamable_http_client
+from mcp.server.mcpserver import Context
 from sqlalchemy import select
 
 from agent.llm import LlmResponse, LlmSession, SYSTEM_PROMPT, _simplify_schema
@@ -70,22 +69,31 @@ def _llm_tool_payload(name: str, result: dict[str, Any]) -> str:
     return json.dumps(_compact_tool_result(name, result), ensure_ascii=False)
 
 
-async def _stream_text(emit, message_id: str, text: str) -> None:
+async def _stream_text(message_id: str, text: str) -> EventEmitter:
     for start in range(0, len(text), 80):
-        await emit("text_delta", {"message_id": message_id, "delta": text[start : start + 80]})
+        yield ("text_delta", {"message_id": message_id, "delta": text[start : start + 80]})
 
 
-async def _mcp_call(token: str, name: str, arguments: dict[str, Any]):
-    """One short-lived MCP client per call; no async context spans an SSE yield."""
-    settings = get_settings()
-    async with httpx2.AsyncClient(
-        headers={"Authorization": f"Bearer {token}"},
-        timeout=httpx2.Timeout(30.0, read=120.0),
-    ) as http_client:
-        async with Client(
-            streamable_http_client(settings.mcp_server_url, http_client=http_client)
-        ) as client:
-            return await client.call_tool(name, arguments)
+TOOL_LABELS = {
+    "search_restaurants": "Checking open kitchens",
+    "get_menu": "Reading safe dishes",
+    "add_to_cart": "Adding your dish",
+    "view_cart": "Checking your cart",
+    "preview_order": "Preparing order preview",
+    "place_order": "Placing your order",
+    "track_order": "Tracking order",
+    "cancel_order": "Cancelling order",
+}
+
+
+def _local_mcp_context(token: str) -> Context:
+    """Call the exact MCPServer tool registry in-process with the user's bearer context."""
+    context = Context(mcp_server=mcp)
+    context._request_context = SimpleNamespace(
+        request=SimpleNamespace(headers={"authorization": f"Bearer {token}"}),
+        protocol_version=None,
+    )
+    return context
 
 
 def _error_payload(result) -> dict[str, Any]:
@@ -106,26 +114,26 @@ def _error_payload(result) -> dict[str, Any]:
 
 
 async def build_shortlist(
-    token: str,
+    context: Context,
     city: str,
     user_message: str,
     constraints,
 ) -> tuple[list[dict[str, Any]], list[tuple[str, dict[str, Any]]]]:
     """Pre-screen safe candidates through /mcp so the LLM chooses from real dish IDs."""
     emitted: list[tuple[str, dict[str, Any]]] = []
-    search_args: dict[str, Any] = {"city": city, "limit": 8}
+    search_args: dict[str, Any] = {"city": city, "limit": 5}
     if constraints.diet in ("veg", "jain"):
         search_args["veg_only"] = True
     if constraints.max_eta_minutes:
         search_args["max_eta_minutes"] = constraints.max_eta_minutes
     if constraints.hard_budget:
         search_args["max_price"] = constraints.hard_budget
-    search = await _mcp_call(token, "search_restaurants", search_args)
-    emitted.append(("tool_call", {"call_id": "shortlist-search", "name": "search_restaurants", "arguments": search_args}))
+    search = await mcp.call_tool("search_restaurants", search_args, context)
+    emitted.append(("tool_call", {"call_id": "shortlist-search", "name": "search_restaurants", "arguments": search_args, "label": TOOL_LABELS["search_restaurants"]}))
     if search.is_error:
         emitted.append(("tool_result", {"call_id": "shortlist-search", "name": "search_restaurants", "ok": False, "error": _error_payload(search)}))
         return [], emitted
-    restaurants = search.structured_content.get("restaurants", [])[:5]
+    restaurants = search.structured_content.get("restaurants", [])[:2]
     emitted.append(
         ("tool_result", {"call_id": "shortlist-search", "name": "search_restaurants", "ok": True,
                          "result": _compact_tool_result("search_restaurants", search.structured_content or {})})
@@ -134,13 +142,13 @@ async def build_shortlist(
     candidates: list[dict[str, Any]] = []
     for index, restaurant in enumerate(restaurants):
         call_id = f"shortlist-menu-{index}"
-        menu_args: dict[str, Any] = {"restaurant_id": restaurant["id"], "limit": 50, "chat_text": user_message}
+        menu_args: dict[str, Any] = {"restaurant_id": restaurant["id"], "limit": 30, "chat_text": user_message}
         if constraints.hard_budget:
             menu_args["max_price"] = constraints.hard_budget
         if constraints.max_spice_level:
             menu_args["max_spice_level"] = constraints.max_spice_level
-        menu = await _mcp_call(token, "get_menu", menu_args)
-        emitted.append(("tool_call", {"call_id": call_id, "name": "get_menu", "arguments": menu_args}))
+        menu = await mcp.call_tool("get_menu", menu_args, context)
+        emitted.append(("tool_call", {"call_id": call_id, "name": "get_menu", "arguments": menu_args, "label": TOOL_LABELS["get_menu"]}))
         if menu.is_error:
             emitted.append(("tool_result", {"call_id": call_id, "name": "get_menu", "ok": False, "error": _error_payload(menu)}))
             continue
@@ -159,6 +167,8 @@ async def build_shortlist(
                 "eta_minutes": dish["eta_minutes"], "allergens": dish["allergens"],
                 "keyword_matches": score,
             })
+        if len(candidates) >= 2:
+            break
     candidates.sort(key=lambda c: (-c["keyword_matches"], c["price"]))
     return candidates[:3], emitted
 
@@ -168,6 +178,24 @@ async def run_turn(
     token: str,
     user_message: str,
     session_id: str,
+    *,
+    llm_factory=None,
+    max_steps: int | None = None,
+) -> EventEmitter:
+    context = _local_mcp_context(token)
+    async for event in _run_turn(
+        user_id, token, user_message, session_id, context,
+        llm_factory=llm_factory, max_steps=max_steps,
+    ):
+        yield event
+
+
+async def _run_turn(
+    user_id: str,
+    token: str,
+    user_message: str,
+    session_id: str,
+    context: Context,
     *,
     llm_factory=None,
     max_steps: int | None = None,
@@ -210,8 +238,8 @@ async def run_turn(
             )
             return
         steps += 1
-        yield await emit("tool_call", {"call_id": call_id, "name": name, "arguments": arguments})
-        result = await _mcp_call(token, name, arguments)
+        yield await emit("tool_call", {"call_id": call_id, "name": name, "arguments": arguments, "label": TOOL_LABELS.get(name, name)})
+        result = await mcp.call_tool(name, arguments, context)
         if result.is_error:
             payload = _error_payload(result)
             yield await emit("tool_result", {"call_id": call_id, "name": name, "ok": False, "error": payload})
@@ -224,12 +252,18 @@ async def run_turn(
             {"call_id": call_id, "name": name, "ok": True, "result": _compact_tool_result(name, data)},
         )
         if name in CART_TOOLS:
-            cart = await _mcp_call(token, "view_cart", {})
-            if not cart.is_error:
-                yield await emit("cart_update", cart.structured_content)
+            yield await emit("cart_update", data)
         if name == "preview_order":
             preview_seen = True
             yield await emit("confirmation_needed", data)
+            items = data.get("items") or []
+            if items:
+                summary = ", ".join(f"{i['quantity']} × {i['name']}" for i in items)
+                async for event in _stream_text(
+                    message_id,
+                    f"Found {summary} — ₹{data.get('total')} total. Please confirm below to order.",
+                ):
+                    yield event
 
     # Server-side "yes": only the user's own message can confirm a Genie preview.
     confirmed_preview_id: str | None = None
@@ -297,10 +331,16 @@ async def run_turn(
         )
     else:
         candidates, shortlist_events = await build_shortlist(
-            token, user_row.city if user_row else "Bengaluru", user_message, constraints
+            context, user_row.city if user_row else "Bengaluru", user_message, constraints
         )
         for name, data in shortlist_events:
             yield await emit(name, data)
+        if candidates:
+            async for event in _stream_text(
+                message_id,
+                f"Found {len(candidates)} safe dish{'es' if len(candidates) > 1 else ''} matching your rules. ",
+            ):
+                yield event
         quantity_hint = f" Use quantity={constraints.quantity} when the user asks for {constraints.quantity} items." if constraints.quantity else ""
         keyword_hint = f" Prefer a dish matching {constraints.keywords}." if constraints.keywords else ""
         context_prompt += (
@@ -352,7 +392,8 @@ async def run_turn(
             break
 
         if text:
-            await _stream_text(emit, message_id, text)
+            async for event in _stream_text(message_id, text):
+                yield event
             pending_feedback = []
 
         if not response.tool_calls:
@@ -409,7 +450,7 @@ async def run_turn(
             },
         )
     elif not llm_failed and not asked_clarification and not constraints.ambiguous:
-        cart_now = await _mcp_call(token, "view_cart", {})
+        cart_now = await mcp.call_tool("view_cart", {}, context)
         cart_data = cart_now.structured_content or {} if not cart_now.is_error else {}
         if not cart_data.get("items") and candidates and steps < limit:
             top = candidates[0]
@@ -422,13 +463,13 @@ async def run_turn(
                 add_args["hard_budget"] = constraints.hard_budget
             async for event in call_tool("fallback-add", "add_to_cart", add_args):
                 yield event
-            await _stream_text(
-                emit,
+            async for event in _stream_text(
                 message_id,
                 f"Assumed {top['name']} (₹{top['price']}, {top['eta_minutes']} min) fits your request. ",
-            )
+            ):
+                yield event
         if not preview_seen and steps < limit:
-            fresh = await _mcp_call(token, "view_cart", {})
+            fresh = await mcp.call_tool("view_cart", {}, context)
             if not fresh.is_error and (fresh.structured_content or {}).get("items"):
                 prev_args: dict[str, Any] = {"channel": "genie", "chat_text": user_message}
                 if constraints.hard_budget:
