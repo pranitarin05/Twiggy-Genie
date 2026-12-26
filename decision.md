@@ -296,3 +296,14 @@ Why: Honest to the dataset and AGENTS ("closed restaurants cannot take orders (u
 How it is implemented (files): `backend/commerce.py`, `backend/main.py`, `backend/mcp_server.py`, `agent/loop.py`, `web/app/browse/page.tsx`, `web/app/page.tsx`, `frontend_handoff.md`.
 Trade-off: Users in Bengaluru between 23:00 and 10:00 IST still cannot order locally until 10:00; they can switch city or wait.
 How to test: `GET /api/restaurants?show_upcoming=true` after 23:00 IST for Bengaluru; `POST /api/chat/stream` with a Bengaluru token returns a plain closed-hours answer with zero `error` events; full customer journey in Mumbai has zero errors; 49 pytest cases pass.
+
+## D-028: Render deployment blueprint and MCP host allowlist
+Date: 2026-12-26
+Status: Accepted
+Problem: No deploy config existed, and `mcp.streamable_http_app()` enables localhost-only DNS-rebinding protection by default (deployed hostnames get `421`).
+Options considered: Manual cloud setup; Render Blueprint with native Python/Node runtimes plus optional Dockerfiles.
+Chosen: `render.yaml` with `twiggy-api` (Alembic + seed + uvicorn) and `twiggy-web` (Next.js), `Dockerfile` and `web/Dockerfile` with `.dockerignore` excluding `.env.txt`, `CORS_ORIGINS` and `MCP_ALLOWED_HOSTS`/`MCP_ALLOWED_ORIGINS` settings in `backend/config.py` wired to `TransportSecuritySettings`. `web/package.json` `start` now honours `$PORT`.
+Why: One-command Blueprint deploy with explicit host/origin allowlists and no secrets in git.
+How it is implemented (files): `render.yaml`, `Dockerfile`, `web/Dockerfile`, `.dockerignore`, `web/.dockerignore`, `backend/config.py`, `backend/main.py`, `web/package.json`, `.env.example`, `README.md`.
+Trade-off: Render free tier sleeps after inactivity (cold starts); `NEXT_PUBLIC_API_BASE_URL` is baked at frontend build time, so the backend URL must be final before building the web service.
+How to test: local `npm run build`, `pytest`, and after deploying `GET /api/health` + MCP client against `https://<api-host>/mcp`.

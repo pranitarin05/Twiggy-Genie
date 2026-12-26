@@ -39,8 +39,14 @@ Twiggy Genie is a Python FastAPI commerce backend backed by Postgres (Supabase),
 - `evals/summarize.py`, `evals/results/final_summary.json`, `evals/failures.md`: 37/40 task success, 0 guardrail violations on placed orders, 5.88 avg tool calls, 71.75 s avg latency, $0.053923 total cost; 6 real failures documented with fixes.
 - Full pytest suite: 49 passed in 1095.42s.
 
-## Planned next phases
-- Phases 6–7: deploy, final docs, then good-to-have and bonus features behind flags.
+## Implemented in Phase 6 (deploy config)
+- `render.yaml`: Render Blueprint for `twiggy-api` (FastAPI + `/mcp`, Alembic + seed on start) and `twiggy-web` (Next.js), with secrets `DATABASE_URL` and `groq_api_key` supplied at deploy time.
+- `Dockerfile`, `web/Dockerfile`, `.dockerignore`, `web/.dockerignore`: container builds that exclude `.env.txt`; `web/package.json` start honours `$PORT`.
+- `backend/config.py` + `backend/main.py`: `CORS_ORIGINS`, `MCP_ALLOWED_HOSTS`, `MCP_ALLOWED_ORIGINS` wired to `CORSMiddleware` and `TransportSecuritySettings` so the deployed `/mcp` accepts its hostname instead of returning 421.
+- Live deployed links remain pending the user's Render deployment; local verification is at `http://127.0.0.1:8000` and `http://localhost:3000`.
+
+## Planned next phase
+- Phase 7: good-to-have (preference memory, live order SSE in chat) and bonus features behind flags.
 
 ## Core principle
 **The LLM proposes, code decides.** Every safety rule lives in the backend service layer that both REST and MCP call; no rule depends only on a system prompt.

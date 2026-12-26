@@ -113,6 +113,16 @@ Partial/resumable runs: `--start 13 --limit 28 --append evals/results/final_rows
 
 **Failures and fixes:** `evals/failures.md` documents 6 real failures, including the Groq 400 on nullable schemas (fixed), missing profile injection (fixed), ambiguous-question detection (fixed), and two open items (intent 5 high-value/budget UX; intents 17/31 fixed in code pending quota). Zero guardrail violations (`diet_ok`, `no_allergen`, `max_total`, confirmation gating, injection isolation) occurred in any order that was placed.
 
+## Deploy (Render)
+`render.yaml` defines two free web services: `twiggy-api` (FastAPI + `/mcp`, runs Alembic + idempotent seed at start) and `twiggy-web` (Next.js). Dockerfiles (`Dockerfile`, `web/Dockerfile`) are included for container deploys; `.dockerignore` excludes `.env.txt` and build caches.
+
+1. Push this repo to GitHub, then in Render choose **Blueprint → New Blueprint Instance** and select the repo.
+2. Set the two `sync: false` secrets on `twiggy-api`: `DATABASE_URL` (your Supabase Postgres connection string) and `groq_api_key`. Never commit them.
+3. If your Render service names differ, update `CORS_ORIGINS`, `MCP_ALLOWED_HOSTS`, `MCP_ALLOWED_ORIGINS` (backend) and `NEXT_PUBLIC_API_BASE_URL` (frontend) in `render.yaml` **before** deploying. `MCP_ALLOWED_HOSTS` must include the deployed API hostname or `/mcp` returns `421 Misdirected Request`.
+4. After deploy, verify: `GET /api/health`, `POST /api/eval/token`, MCP client at `https://<your-api-host>/mcp` with `Authorization: Bearer <token>`, and the web UI at `https://<your-web-host>`.
+
+**Live links:** pending deployment (targets in `render.yaml`: `https://twiggy-api.onrender.com` and `https://twiggy-web.onrender.com`). Local verification is live at `http://127.0.0.1:8000` and `http://localhost:3000`.
+
 ## Documentation
 - `decision.md` — one entry per decision, including dataset gaps and assumptions.
 - `flow.md` — Mermaid diagrams and plain-English step-by-step explanations.

@@ -52,6 +52,8 @@ class Settings:
     llm_retries: int = 3
     mcp_server_url: str = "http://127.0.0.1:8000/mcp"
     cors_origins: tuple[str, ...] = ("http://localhost:3000", "http://127.0.0.1:3000")
+    mcp_allowed_hosts: tuple[str, ...] = ()
+    mcp_allowed_origins: tuple[str, ...] = ()
     eta_speed_kmh: float = 30.0
     default_budget: int = 1000
     eval_rate_limit_per_minute: int = 10
@@ -82,6 +84,16 @@ class Settings:
             or env.get("MCP_SERVER_URL", "http://127.0.0.1:8000/mcp"),
             cors_origins=tuple(o.strip() for o in origins.split(",")) if origins else (
                 "http://localhost:3000", "http://127.0.0.1:3000"
+            ),
+            mcp_allowed_hosts=tuple(
+                o.strip()
+                for o in (os.environ.get("MCP_ALLOWED_HOSTS") or env.get("MCP_ALLOWED_HOSTS", "")).split(",")
+                if o.strip()
+            ),
+            mcp_allowed_origins=tuple(
+                o.strip()
+                for o in (os.environ.get("MCP_ALLOWED_ORIGINS") or env.get("MCP_ALLOWED_ORIGINS", "")).split(",")
+                if o.strip()
             ),
         )
 

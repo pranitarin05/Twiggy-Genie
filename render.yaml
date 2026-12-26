@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: twiggy-api
+    runtime: python
+    plan: free
+    pythonVersion: "3.11"
+    buildCommand: "pip install -r requirements.txt"
+    startCommand: "alembic upgrade head && python -m backend.seed && uvicorn backend.main:app --host 0.0.0.0 --port $PORT"
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: groq_api_key
+        sync: false
+      - key: LLM_PROVIDER
+        value: groq
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-20b
+      - key: CORS_ORIGINS
+        value: https://twiggy-web.onrender.com
+      - key: MCP_ALLOWED_HOSTS
+        value: twiggy-api.onrender.com,localhost,127.0.0.1
+      - key: MCP_ALLOWED_ORIGINS
+        value: https://twiggy-web.onrender.com
+
+  - type: web
+    name: twiggy-web
+    runtime: node
+    plan: free
+    rootDir: web
+    buildCommand: "npm ci && npm run build"
+    startCommand: "npm run start"
+    envVars:
+      - key: NEXT_PUBLIC_API_BASE_URL
+        value: https://twiggy-api.onrender.com

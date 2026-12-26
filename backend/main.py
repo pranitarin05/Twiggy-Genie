@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
+from mcp.server.transport_security import TransportSecuritySettings
 from starlette.middleware.cors import CORSMiddleware
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
@@ -53,7 +54,17 @@ from backend.schemas import (
     SignupRequest,
 )
 
-mcp_app = mcp.streamable_http_app()
+cors_settings = get_settings()
+transport_security = (
+    TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=list(cors_settings.mcp_allowed_hosts),
+        allowed_origins=list(cors_settings.mcp_allowed_origins) or list(cors_settings.cors_origins),
+    )
+    if cors_settings.mcp_allowed_hosts
+    else None
+)
+mcp_app = mcp.streamable_http_app(transport_security=transport_security)
 
 
 @asynccontextmanager
@@ -64,7 +75,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="Twiggy Genie Commerce API", version="0.4.0", lifespan=lifespan)
 app.add_middleware(McpBearerAuthMiddleware)
-cors_settings = get_settings()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=list(cors_settings.cors_origins),
