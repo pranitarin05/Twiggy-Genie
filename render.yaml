@@ -16,11 +16,11 @@ services:
       - key: GROQ_MODEL
         value: openai/gpt-oss-20b
       - key: CORS_ORIGINS
-        value: https://twiggy-web.onrender.com
+        value: https://twiggy-web-stz4.onrender.com
       - key: MCP_ALLOWED_HOSTS
-        value: twiggy-api.onrender.com,localhost,127.0.0.1
+        value: twiggy-api-stz4.onrender.com,localhost,127.0.0.1
       - key: MCP_ALLOWED_ORIGINS
-        value: https://twiggy-web.onrender.com
+        value: https://twiggy-web-stz4.onrender.com
 
   - type: web
     name: twiggy-web
@@ -31,4 +31,4 @@ services:
     startCommand: "npm run start"
     envVars:
       - key: NEXT_PUBLIC_API_BASE_URL
-        value: https://twiggy-api.onrender.com
+        value: https://twiggy-api-stz4.onrender.com

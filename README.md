@@ -123,7 +123,7 @@ Partial/resumable runs: `--start 13 --limit 28 --append evals/results/final_rows
 
 For UptimeRobot, monitor `https://<your-api-host>/health` (HTTP GET, expect 200 with `"alive"`). The frontend also sends one silent non-blocking GET to `/health` on first load to start waking the backend.
 
-**Live links:** pending deployment (targets in `render.yaml`: `https://twiggy-api.onrender.com` and `https://twiggy-web.onrender.com`). Local verification is live at `http://127.0.0.1:8000` and `http://localhost:3000`.
+**Live links:** API `https://twiggy-api-stz4.onrender.com` (`/health`, `/api/health`, `/mcp`), Web UI `https://twiggy-web-stz4.onrender.com`. Local verification is live at `http://127.0.0.1:8000` and `http://localhost:3000`.
 
 ## Documentation
 - `decision.md` — one entry per decision, including dataset gaps and assumptions.
