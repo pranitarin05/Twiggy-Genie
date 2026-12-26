@@ -117,6 +117,11 @@ def client_ip(request: Request) -> str:
     return (request.client.host if request.client else "unknown")[:64]
 
 
+@app.get("/health")
+def alive() -> dict[str, str]:
+    return {"status": "alive"}
+
+
 @app.get("/api/health")
 def health(db: Session = Depends(get_db)) -> dict[str, str]:
     db.execute(text("select 1"))

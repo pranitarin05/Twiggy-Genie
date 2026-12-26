@@ -307,3 +307,14 @@ Why: One-command Blueprint deploy with explicit host/origin allowlists and no se
 How it is implemented (files): `render.yaml`, `Dockerfile`, `web/Dockerfile`, `.dockerignore`, `web/.dockerignore`, `backend/config.py`, `backend/main.py`, `web/package.json`, `.env.example`, `README.md`.
 Trade-off: Render free tier sleeps after inactivity (cold starts); `NEXT_PUBLIC_API_BASE_URL` is baked at frontend build time, so the backend URL must be final before building the web service.
 How to test: local `npm run build`, `pytest`, and after deploying `GET /api/health` + MCP client against `https://<api-host>/mcp`.
+
+## D-029: Lightweight `/health` uptime ping
+Date: 2026-12-26
+Status: Accepted
+Problem: External uptime monitors need to ping and wake a sleeping Render free-tier backend without auth or DB load.
+Options considered: Reuse `/api/health` (runs a DB query); add a separate no-auth, no-DB `/health`.
+Chosen: `GET /health` returns `{"status": "alive"}` directly in `backend/main.py`; `/api/health` remains the DB-backed check. `McpBearerAuthMiddleware` only guards `/mcp`, so `/health` is unblocked and CORS allows GET. `web/components/WakeBackend.tsx` fires one silent non-blocking `GET /health` on first frontend load.
+Why: UptimeRobot can keep the app awake with zero DB load, and the UI starts waking the backend immediately.
+How it is implemented (files): `backend/main.py`, `web/components/WakeBackend.tsx`, `web/app/layout.tsx`, `README.md`.
+Trade-off: `/health` does not prove DB connectivity; monitors that need DB health should also check `/api/health`.
+How to test: `GET http://127.0.0.1:8000/health` → `200 {"status":"alive"}` with CORS header; `cd web && npm run typecheck && npm run build`.

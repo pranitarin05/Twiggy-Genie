@@ -119,7 +119,9 @@ Partial/resumable runs: `--start 13 --limit 28 --append evals/results/final_rows
 1. Push this repo to GitHub, then in Render choose **Blueprint → New Blueprint Instance** and select the repo.
 2. Set the two `sync: false` secrets on `twiggy-api`: `DATABASE_URL` (your Supabase Postgres connection string) and `groq_api_key`. Never commit them.
 3. If your Render service names differ, update `CORS_ORIGINS`, `MCP_ALLOWED_HOSTS`, `MCP_ALLOWED_ORIGINS` (backend) and `NEXT_PUBLIC_API_BASE_URL` (frontend) in `render.yaml` **before** deploying. `MCP_ALLOWED_HOSTS` must include the deployed API hostname or `/mcp` returns `421 Misdirected Request`.
-4. After deploy, verify: `GET /api/health`, `POST /api/eval/token`, MCP client at `https://<your-api-host>/mcp` with `Authorization: Bearer <token>`, and the web UI at `https://<your-web-host>`.
+4. After deploy, verify: `GET /health` (uptime ping: `{"status":"alive"}`, no auth/DB), `GET /api/health` (DB check), `POST /api/eval/token`, MCP client at `https://<your-api-host>/mcp` with `Authorization: Bearer <token>`, and the web UI at `https://<your-web-host>`.
+
+For UptimeRobot, monitor `https://<your-api-host>/health` (HTTP GET, expect 200 with `"alive"`). The frontend also sends one silent non-blocking GET to `/health` on first load to start waking the backend.
 
 **Live links:** pending deployment (targets in `render.yaml`: `https://twiggy-api.onrender.com` and `https://twiggy-web.onrender.com`). Local verification is live at `http://127.0.0.1:8000` and `http://localhost:3000`.
 
